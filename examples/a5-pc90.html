@@ -1,0 +1,442 @@
+<!doctype html><html lang="zh-CN"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KV Pool · DRAM 容量规划</title><style>*{box-sizing:border-box}
+:root{--ink:#14283b;--muted:#597083;--edge:#dce5ec;--main:#087d71;--teal:#0e9485;--indigo:#6a75ca;--surface:#f3f6f9}
+body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(1320px,94%);margin:0 auto}
+main{padding-bottom:40px}
+header{background:white;border-bottom:1px solid var(--edge)}
+header .wrap{height:64px}
+.row,.brand,h2,h3,.tools,.badge,button,.offline{display:flex;gap:9px;align-items:center}
+.row{justify-content:space-between}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.6px}
+.logo{display:grid;place-items:center;background:var(--main);border-radius:9px;height:33px;width:33px;color:white}
+.logo svg{width:24px;height:24px}
+.version{font-size:11px;color:var(--muted);background:var(--surface);padding:1px 6px;border-radius:5px;letter-spacing:.3px}
+.offline{font-size:13px;color:var(--muted)}
+.offline i{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+.head{margin:26px 0 23px}
+h1,h2,h3,p{margin:0}
+h1{font-size:27px;letter-spacing:-.6px;line-height:1.35}
+h2{font-size:16px}
+h2 svg,.notes svg{color:var(--main)}
+h3{font-size:14px;margin-bottom:10px}
+p,li,.hint,.meta,.meterlabel,.aggregate{font-size:13px;color:var(--muted)}
+p{line-height:1.7;margin-top:7px;overflow-wrap:anywhere}
+a,.link{color:var(--main);text-decoration:none;font-size:13px}
+a:hover,.link:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit;padding:0 10px;border-radius:7px;border:1px solid #d1dce5;background:white}
+button{height:37px;padding:0 15px;font-weight:600;justify-content:center;font-size:13px;cursor:pointer}
+button[hidden]{display:none}
+button:hover{background:#e8f4f3}
+.dark{background:var(--ink);color:white;border:0}
+.dark:hover{background:#29465e}
+.quick{border-color:#87c5bc;color:var(--main)}
+.primary{height:42px;color:white;background:var(--main);font-size:15px;width:100%;border:0}
+.primary:hover{background:#07685e}
+.link{width:100%;border:0;font-weight:500;margin-top:6px;height:25px}
+.workspace{display:grid;grid-template-columns:324px minmax(0,1fr);gap:22px;align-items:start}
+.snapshot{max-width:1100px;margin:0 auto}
+.panel{border:1px solid var(--edge);border-radius:14px;background:white;box-shadow:0 2px 3px #20344903}
+.section,.group{padding:16px 20px;border-bottom:1px solid #e6edf2}
+.inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 13px}
+.models{display:grid;grid-template-columns:1.55fr 1fr;gap:6px}
+.catalog-count{font-size:12px;color:var(--muted);margin-bottom:10px}
+.group .directory>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0;padding:9px 10px;color:#075f56;border:1px solid #84bfb6;border-radius:8px;background:#f0faf7}
+.directory>summary span:first-child{overflow-wrap:anywhere;font-weight:600;line-height:1.4}
+.directory>summary span+span{font-size:12px;white-space:nowrap}
+.directory>summary::-webkit-details-marker{display:none}
+.directory .menu{border:1px solid var(--edge);padding:9px;border-radius:8px;background:#fff;box-shadow:0 3px 12px #2034490d}
+#filters{display:grid;grid-template-columns:40% minmax(0,1fr);gap:6px;margin-bottom:6px}
+#filters>*{min-width:0;margin:0;font-size:12px}
+#filters label{display:flex;gap:5px;align-items:center;grid-column:1/-1;padding:4px 0}
+#filters input[type=checkbox]{width:14px;height:14px;accent-color:var(--main);margin:0}
+.refine{color:var(--main);background:#f0faf7;border-color:#a1d7ce;margin:12px 0;max-width:100%;height:auto;min-height:36px;white-space:normal}
+.model-list{max-height:min(38vh,355px);overflow-y:auto;overscroll-behavior:contain}
+.model-list h4{position:sticky;top:0;padding:4px 6px;font-size:11px;letter-spacing:.05em;margin:4px 0;color:var(--muted);background:#f3f7fa}
+.model-list button{display:block;width:100%;height:auto;padding:7px;text-align:left;font-size:12px;line-height:1.4;border:0;overflow-wrap:anywhere}
+.model-list button:hover,.model-list button:focus-visible,.model-list button:disabled{color:#067365;background:#e9f7f2;opacity:1}
+.layout-fields{margin:9px 0 12px}
+.decoder .row{flex-wrap:wrap}
+.decoder-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:9px;margin:14px 0}
+.decoder-items div{display:flex;flex-direction:column;gap:4px;padding:11px;border:1px solid #dbe9e7;background:#f8fbfa;border-radius:8px;overflow-wrap:anywhere}
+.decoder-items span,.decoder-items small{font-size:12px;color:var(--muted)}
+.decoder h3{margin:16px 0 4px}
+.decoder a{display:inline-block;margin-top:8px}
+.model{padding:0 4px;font-size:13px;white-space:nowrap}
+.model[aria-pressed=true]{color:#02685d;border-color:var(--teal);background:#e4f6f1;cursor:default}
+.group p{font-size:12px;line-height:1.55}
+.modelnote,.hybrid p:first-of-type{margin:7px 0 12px}
+.hybrid summary{margin-top:10px}
+.group select{font-size:13px;padding:0 5px}
+.pool p{margin:7px 0 12px}
+.pool .policyhint{margin:0}
+.pool:has(option[value=standalone]:checked) .inprocess,.pool:has(option[value=in_process]:checked) .standalone{display:none}
+label{display:block;color:var(--muted);font-size:12px}
+.wide{grid-column:span 2}
+input,select,textarea{display:block;width:100%;margin-top:4px;height:35px;color:var(--ink);font-size:14px}
+textarea{height:auto;padding:8px;font:13px/1.6 Consolas,monospace;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #bfe5df;border-color:var(--main)}
+summary{cursor:pointer;color:var(--main);font-size:13px;font-weight:500}
+.group summary{margin-top:14px}
+.group details[open] summary{margin-bottom:12px}
+.actions{padding:15px 20px 11px}
+.results{min-width:0;display:flex;flex-direction:column;gap:17px}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.card:only-child,.card:last-child:nth-child(odd){grid-column:1/-1}
+.card,.block{padding:20px 23px}
+.card{--state:var(--main);--light:#e4f6f1}
+.amber{--state:#a35b09;--light:#fff2da}
+.red{--state:#bc4133;--light:#ffebe9}
+.muted{--state:#526778;--light:#edf2f6}
+.index{font-size:12px;color:#567387;background:#f1f5f8;border-radius:6px;padding:3px 6px}
+.badge{gap:4px;border-radius:20px;background:var(--light);color:var(--state);padding:4px 9px;font-size:12px;font-weight:600}
+.badge svg{width:14px;height:14px}
+.baseline{align-items:baseline;flex-wrap:wrap;gap:0 6px;margin-top:13px}
+.big{font-size:43px;font-weight:680;line-height:1.25;letter-spacing:-1.2px}
+.big small{font-size:15px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.aggregate{color:#28425a;font-weight:600}
+.meterlabel{margin:21px 0 9px}
+.rail,.measure{background:#eaf0f4;border-radius:5px;display:flex}
+.rail{height:9px;position:relative}
+.rail i{background:var(--teal);border-radius:5px}
+.rail em{position:absolute;width:2px;background:#23465a;height:15px;top:-3px}
+.red .rail i{background:#da6957}
+.amber .rail i{background:#d99132}
+.meta{margin-top:9px;font-size:12px}
+.meta strong{color:var(--state);font-weight:600}
+.stress{border-top:1px solid #e4ebf0;padding-top:13px;margin-top:17px;font-size:13px}
+.stress span{color:var(--muted)}
+.derivation{font-size:13px;margin:14px 0;container-type:inline-size}
+.derivation+.derivation{border-top:1px solid var(--edge);padding-top:16px}
+.keycount{margin-bottom:9px}
+.keycount b{color:var(--ink)}
+.component,.stage{display:grid;align-items:center;gap:10px;padding:4px 0}
+.component{grid-template-columns:minmax(116px,1fr) 1.6fr minmax(83px,auto)}
+.component span{display:flex;align-items:center;gap:7px}
+.component span:before{content:"";width:9px;height:9px;border-radius:3px;background:var(--key)}
+.component small,.stage small{font-size:12px;color:var(--muted)}
+.component b,.stage b{text-align:right}
+.stages{margin:11px 0 10px;border-top:1px solid #e6edf2;padding-top:10px}
+.stage{grid-template-columns:76px 101px minmax(0,1fr) 88px;overflow-wrap:anywhere}
+.stage:last-child b{font-size:15px;color:var(--main)}
+.measure{height:13px;overflow:hidden;background:#eff3f7}
+.measure i{background:var(--key)}
+.fullkv{--key:var(--teal)}
+.linear{--key:var(--indigo)}
+.prior{--key:#b8cfde}
+.reserve{--key:#d99132}
+.water{--key:#4b86bd}
+.whole{--key:var(--main)}
+.checks{background:#eff8f6;padding:9px 13px;border-radius:8px}
+.checks p{margin:0;color:#355e5c}
+.checks b{color:#095f58}
+.source{font-size:12px}
+.basis b{color:var(--ink)}
+@container (max-width:430px){
+ .component,.stage{grid-template-columns:1fr auto;gap:2px 5px}
+ .component small{grid-column:1;grid-row:2}
+ .component b,.stage b{grid-column:2;grid-row:1}
+ .stage small{grid-column:2;grid-row:2;text-align:right}
+ .measure{grid-column:1;grid-row:2;height:9px}
+}
+.table h2,.table p{padding:16px 22px;margin:0}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+thead{background:#f5f8fa;color:var(--muted);font-size:12px}
+td,th{padding:10px 14px;border-bottom:1px solid #e8edf1}
+th{text-align:left;padding-left:22px}
+td{text-align:right}
+td:last-child{padding-right:22px}
+tbody td{font-weight:600}
+.detailgroup{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.breakdown summary{padding:15px 22px;color:var(--ink);font-size:14px;font-weight:600}
+.breakdown>div{padding:0 22px 16px}
+.breakdown .scroll,.breakdown h3{margin-top:16px}
+.breakdown ul,.notes ul{padding-left:19px;margin:8px 0}
+li{line-height:1.8;overflow-wrap:anywhere}
+.notes{padding:4px 8px}
+.notes h3{margin-bottom:0}
+.error{padding:24px}
+.error h2,.error svg{color:#bc4133}
+#results{width:100%;min-width:0;scroll-margin-top:12px}
+.mode-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.mode-title small{padding:3px 8px;background:#e1f1ee;color:var(--main);border-radius:5px}
+[hidden]{display:none!important}
+button:disabled:not(.model){cursor:default;opacity:.52}
+button:disabled:not(.model):hover{background:revert}
+.workspace>aside{overflow:hidden}
+.rightcol{display:grid;gap:17px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.goal{padding:19px 22px;container-type:inline-size}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:15px 0}
+.choice{position:relative;display:flex;align-items:flex-start;gap:9px;cursor:pointer;
+  padding:13px 11px;border:1px solid var(--edge);border-radius:9px;min-width:0;transition:background .12s}
+.choice:hover{border-color:#91beb9}
+.choice:has(:checked){border-color:var(--teal);background:#effaf7;box-shadow:0 0 0 .4px var(--teal)}
+.choice input{width:15px;height:15px;flex:none;margin:4px 0 0;padding:0;accent-color:var(--main)}
+.choice b{display:block;font-size:14px;color:var(--ink)}
+.choice:has(:checked) b{color:#066a61}
+.choice small{display:block;font-size:12px;margin-top:3px}
+.goal-action{display:flex;align-items:center;gap:16px}
+.goal-action .primary{width:auto;min-width:125px}
+.goal-action p{margin:0 0 3px;font-size:12px}
+.goal-text{flex:1;min-width:0}
+.goal-text details[open]{margin-top:7px}
+.goal-text summary{font-size:12px}
+.goal-text .inputs{margin-top:8px;max-width:360px}
+.target{width:126px}
+.target input{font-weight:600}
+.inference .static-only{margin-top:0}
+#planner:has([name=analysis][value=static]:checked) .replay-only,
+#planner:not(:has([name=analysis][value=static]:checked)) .static-only,
+#planner:not(:has([name=analysis][value=replay]:checked)) .relative,
+#planner:not(:has([name=analysis][value=external]:checked)) .absolute,
+.inference:has([name=hbm_source] option[value=budget]:checked) .by-blocks,
+.inference:has([name=hbm_source] option[value=blocks]:checked) .by-budget,
+.hybrid:not(:has([name=mode] option[value=bounded]:checked)) .bounded{display:none}
+.waiting{display:grid;place-items:center;text-align:center;padding:52px 20px 42px}
+.wait-icon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:#e2f5f0;color:var(--main);margin-bottom:15px}
+.wait-icon svg{width:29px;height:29px}
+.waiting h2{font-size:18px}
+.flow{margin:28px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:11px;color:#80a1aa}
+.flow span{padding:6px 12px;border-radius:6px;color:#375769;background:#f0f5f7;font-size:13px}
+#notice{padding:12px 16px;border-radius:9px;font-size:13px;color:#116c61;background:#e0f3ee}
+#notice.ready{margin-bottom:13px}
+#notice.invalid{background:#ffebe9;color:#9e3425}
+#notice.busy{display:flex;gap:12px;align-items:center;padding:24px 18px;background:white;border:1px solid var(--edge)}
+#notice.busy:before{content:"";width:16px;height:16px;border:2px solid #c4e6de;border-top-color:var(--main);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#notice.busy:before{animation:none}}
+@container(max-width:620px){
+ .choice{padding:10px 7px;gap:5px}
+ .choice b{font-size:13px}
+ .goal-action{flex-wrap:wrap;gap:9px}
+ .goal-action .primary{min-width:104px}
+ .goal-text{min-width:160px}
+ .target{width:108px}
+}
+@container(max-width:480px){
+ .choices{grid-template-columns:1fr;gap:6px;margin:10px 0}
+ .choice{align-items:center;gap:8px;padding:9px 12px}
+ .choice input{margin:0}
+ .choice small{margin-top:0}
+ .goal-action .primary{width:100%}
+ .goal .row{flex-wrap:wrap}
+}
+.rp-panel{min-width:0;container-type:inline-size}
+.rp-verdict{color:#355e5c;background:#eff8f6;padding:8px 12px;border-radius:7px}
+.card .rp-caution{color:#784505;background:#fff5de;padding:10px 12px;border-radius:7px}
+.rp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;margin:18px 0 12px}
+.rp-kpis div{display:grid;gap:1px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.rp-kpis b{font-size:23px;line-height:1.3;color:var(--ink)}
+.rp-kpis div:nth-child(2) b{color:var(--main)}
+.rp-kpis small,.rp-legend,.rp-ends,.rp-caption{font-size:12px;color:var(--muted)}
+.rp-legend{display:flex;gap:7px 15px;align-items:center;flex-wrap:wrap;margin:16px 0 11px}
+.rp-examples{padding:12px 16px;background:#f3f8fa;color:#546776;font-size:12px;border-bottom:1px solid #e4ebf0}
+.rp-examples div{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:8px;margin-top:8px}
+.rp-examples div a{font-size:12px;font-weight:600;color:#096c64}
+.rp-legend span{display:flex;align-items:center;gap:6px}
+.rp-legend span:before{content:"";display:block;background:var(--series);width:10px;height:10px;border-radius:3px}
+.rp-legend small{font-size:12px;margin-left:-9px}
+.rp-legend b{margin-left:auto;color:var(--ink)}
+.rp-teal{--series:#0e9485}
+.rp-purple{--series:#6a75ca}
+.rp-computed{--series:#dce6ed}
+.rp-plot{height:157px;position:relative;font-size:11px;color:var(--muted);margin:25px 19px 28px 42px}
+.rp-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.rp-plot path{fill:none;vector-effect:non-scaling-stroke;stroke:var(--series)}
+.rp-plot circle{fill:var(--series);stroke:white;stroke-width:1.5px}
+.rp-plot rect:hover{fill:#14283b0b}
+.rp-line{stroke-width:2.5px;stroke-linejoin:round}
+.rp-grid{--series:#e3ebf0}
+.rp-mark{--series:#173444;stroke-dasharray:3 3}
+.rp-target{stroke-dasharray:7 4;stroke-width:1.5px}
+.rp-x span,.rp-y span{position:absolute}
+.rp-x span{top:104%;transform:translateX(-50%)}
+.rp-y span{right:calc(100% + 9px);transform:translateY(-50%)}
+.rp-caption{text-align:center}
+.rp-audit{margin-top:14px;border-top:1px solid #e4ebf0;padding-top:12px}
+.rp-audit summary{font-weight:600}
+.rp-panel .scroll{max-height:328px;margin-top:12px}
+.rp-panel td,.rp-panel th{font-size:12px;padding:8px 10px}
+.rp-panel thead{position:sticky;top:0;z-index:1}
+.rp-panel th{position:sticky;left:0;background:#f6f9fb}
+.rp-selected th,.rp-selected td{background:#e4f6f1;color:#086c60}
+.rp-bars{display:flex;height:78px;border-radius:5px;overflow:hidden}
+.rp-bars span{background:#dce6ed;display:flex;flex-direction:column-reverse;flex:1;box-shadow:inset 1px 0 #ffffff55}
+.rp-bars span:hover{filter:brightness(.83)}
+.rp-bars i{background:var(--indigo)}
+.rp-bars b{background:var(--teal)}
+.rp-ends{margin:5px 0 16px}
+@container(max-width:520px){
+ .rp-kpis{grid-template-columns:1fr 1fr}
+ .rp-kpis b{font-size:20px}
+ .rp-panel .row{flex-wrap:wrap}
+ .rp-x span:nth-child(2):not(:last-child),.rp-x span:nth-child(4):not(:last-child){display:none}
+}
+@media(max-width:1120px){
+ .workspace{grid-template-columns:277px minmax(0,1fr);gap:13px}
+ .card,.block{padding:17px 15px}
+ .cards{gap:12px}
+ .row{flex-wrap:wrap}
+ .badge{font-size:11px}
+ .section,.group,.actions{padding:14px}
+ .big{font-size:36px}
+}
+@media(max-width:940px){
+ .workspace{grid-template-columns:260px minmax(0,1fr)}
+ .model,.group select{font-size:12px}
+ .inputs{column-gap:8px}
+ .cards{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+ .workspace{display:flex;flex-direction:column}
+ .results,aside{width:100%}
+ .head{margin:18px 0}
+ .offline{font-size:11px}
+ .tools{margin-top:6px}
+ h1{font-size:24px}
+ .tools{flex-wrap:wrap}
+ .tools button{padding:0 9px}
+ .rightcol{display:contents}
+ .goal{order:-1;width:100%;padding:15px}
+ .output{width:100%}
+ .mode-title{gap:8px}
+ .flow{gap:4px}
+ .flow span{padding:6px;font-size:12px}
+}
+@media print{
+ header,.tools,aside{display:none}
+ .workspace{display:block}
+ .wrap{width:100%}
+ .panel,.derivation,tr{break-inside:avoid;box-shadow:none}
+ body{background:#fff;print-color-adjust:exact}
+ .run-tabs{display:none}
+ .rp-panel .scroll{max-height:none}
+}
+</style></head><body>
+    <header><div class="wrap row"><div class="brand"><span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>KV Pool
+      <span class="version">V1.2</span></div><span class="offline"><i></i>本地计算　·　纯 DRAM</span></div></header>
+    <main class="wrap"><div class="row head"><div><div class="mode-title"><h1>DRAM 容量规划</h1><small>整批保留 · 静态估算</small></div>
+    <p>Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8 · 权重 W8A8 MXFP8 · KV BF16</p></div></div><div class="snapshot"><div id="results"><div class="results"><div class="cards"><article class="panel card green">
+    <div class="row"><h2>建议外池 DRAM 总容量<span class="index">1 组前缀</span></h2>
+        <span class="badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>当前容量充足</span></div>
+    <div class="row baseline"><div class="big">64 <small>GiB</small></div>
+      <div class="aggregate">当前总容量 128 GiB</div></div>
+    <div class="row hint"><span>1 个 LocalService 实例</span><span>比当前少 64 GiB</span></div>
+    <div class="row meterlabel"><span>外池规划需求</span>
+        <span><b>57.49</b> / 115.2 GiB 规划额度</span></div>
+    <div class="rail" title="全长为当前单实例容量，竖线为规划水线">
+        <i style="width:44.91184%"></i><em style="left:90%"></em></div>
+    <div class="row meta"><span>水线内余量 <strong>57.713 GiB</strong></span>
+        <span>水线 90%</span></div>
+
+    </article><article class="panel card red">
+    <div class="row"><h2>建议外池 DRAM 总容量<span class="index">32 组前缀</span></h2>
+        <span class="badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg>需要扩容</span></div>
+    <div class="row baseline"><div class="big">160 <small>GiB</small></div>
+      <div class="aggregate">当前总容量 128 GiB</div></div>
+    <div class="row hint"><span>1 个 LocalService 实例</span><span>外池需增加 32 GiB</span></div>
+    <div class="row meterlabel"><span>外池规划需求</span>
+        <span><b>143.65</b> / 115.2 GiB 规划额度</span></div>
+    <div class="rail" title="全长为当前单实例容量，竖线为规划水线">
+        <i style="width:100.00000%"></i><em style="left:90%"></em></div>
+    <div class="row meta"><span>水线内缺口 <strong>28.447 GiB</strong></span>
+        <span>水线 90%</span></div>
+
+    </article></div><section class="panel block">
+      <div class="row"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v17h17M8 15V9m5 6V4m5 11v-4"/></svg>容量推导</h2>
+        <span class="index">静态估算 · 未回放</span></div>
+      <div class="derivation"><h3>1 组前缀</h3>
+       <p class="keycount">102 个共享块 × 1 组 + 11 个独立块 × 128 条请求 = <b>1,510 个 Full 键</b></p><div class="component fullkv"><span>Full Attention</span><small>1,510 键 × 24.75 MiB</small><b>36.50 GiB</b></div><div class="component linear"><span>线性注意力状态</span><small>257 份 × 62.8125 MiB</small><b>15.76 GiB</b></div><div class="stages"><div class="stage"><span>外池分配量</span><small>去重并对齐</small>
+          <div class="measure" aria-hidden="true"><i class="fullkv" style="width:57.0259094%"></i><i class="linear" style="width:24.6319771%"></i></div><b>52.26 GiB</b></div><div class="stage"><span>额外预留</span><small>+ 10%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:81.6578865%"></i><i class="reserve" style="width:8.1657887%"></i></div><b>57.49 GiB</b></div><div class="stage"><span>规划水线</span><small>÷ 90%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:89.8236752%"></i><i class="water" style="width:9.9804084%"></i></div><b>63.87 GiB</b></div><div class="stage"><span>向上取整</span><small>步长 1 GiB</small>
+          <div class="measure" aria-hidden="true"><i class="whole" style="width:100.0000000%"></i></div><b>64 GiB</b></div></div><div class="checks"><p>额外预留 5.23 GiB。保持 90% 规划水线，预留改为 0% 时共需 <b>59 GiB</b>。</p><p>若总容量降一档至 63 GiB，外池水线内还差 <b>0.787 GiB</b>。</p></div>
+    </div><div class="derivation"><h3>32 组前缀</h3>
+       <p class="keycount">102 个共享块 × 32 组 + 11 个独立块 × 128 条请求 = <b>4,672 个 Full 键</b></p><div class="component fullkv"><span>Full Attention</span><small>4,672 键 × 24.75 MiB</small><b>112.92 GiB</b></div><div class="component linear"><span>线性注意力状态</span><small>288 份 × 62.8125 MiB</small><b>17.67 GiB</b></div><div class="stages"><div class="stage"><span>外池分配量</span><small>去重并对齐</small>
+          <div class="measure" aria-hidden="true"><i class="fullkv" style="width:70.5761719%"></i><i class="linear" style="width:11.0412598%"></i></div><b>130.59 GiB</b></div><div class="stage"><span>额外预留</span><small>+ 10%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:81.6174316%"></i><i class="reserve" style="width:8.1617432%"></i></div><b>143.65 GiB</b></div><div class="stage"><span>规划水线</span><small>÷ 90%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:89.7791748%"></i><i class="water" style="width:9.9754639%"></i></div><b>159.61 GiB</b></div><div class="stage"><span>向上取整</span><small>步长 1 GiB</small>
+          <div class="measure" aria-hidden="true"><i class="whole" style="width:100.0000000%"></i></div><b>160 GiB</b></div></div><div class="checks"><p>额外预留 13.06 GiB。保持 90% 规划水线，预留改为 0% 时共需 <b>146 GiB</b>。</p><p>若总容量降一档至 159 GiB，外池水线内还差 <b>0.547 GiB</b>。</p></div>
+    </div><details class="basis"><summary>计算依据 · 额外预留、规划水线与实际驱逐</summary>
+      <p><b>静态估算</b>　假设整批目标键都能写入并同时保留。未逐请求回放 HBM 命中、写入顺序或驱逐，
+      因此无法从这张图读出命中率。图中数值经显示舍入，实际按未舍入值计算。</p>
+      <p><b>额外预留</b>　只对新增且已对齐的分配量上浮。默认 10% 是试算假设，尚未用实测数据校准。
+      已单列的已有占用与暂存不再乘此比例。填 0 可查看基准。</p>
+      <p><b>规划水线</b>　限制每个实例的规划占用比例。工具没有读取或改写实际配置。
+      MemCache 参考版本的常规驱逐按同一介质的池总量判断，已分配比例严格超过高水位才触发。
+      高、低水位默认分别为 90% 和 80%，低水位用于估算回收批量。碎片也可能触发其他回收路径。</p>
+      <p class="source">参考 MemCache 938f1b2d · mmc_config_const.h 第 33–34 行 ·
+      mmc_global_allocator.h 的 GetNeedEvictList · mmc_meta_container_lru.cpp 的 EvictSingleMedia。</p>
+    </details></section>
+        <section class="panel table"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>当前容量反查</h2>
+    <div class="scroll"><table><thead><tr><th>场景</th><td>Full 键数</td><td>外池总键数</td>
+    <td>可留请求数</td></tr></thead>
+    <tbody><tr><th>1 组前缀</th><td>1,510</td>
+        <td>2,281</td><td>263</td>
+        </tr><tr><th>32 组前缀</th><td>4,672</td>
+        <td>5,536</td><td>61</td>
+        </tr></tbody></table></div>
+    <p>可留请求数按当前容量和相同前缀顺序估算。破折号表示该项不适用。</p></section><div class="detailgroup"><details class="panel breakdown" open>
+        <summary>1 组前缀 · 计算明细与策略对比</summary><div><p>Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8 · 权重 W8A8 MXFP8 · KV BF16 ·
+        每条 131,072 输入 + 1 输出，128 条，
+        并发 32，目标重复率 90.00%。</p>
+        <p>块长 1,152，哈希前瞻 1 token。
+        每条 113 个完整块，尾部 896 token 不发布。
+        同组共享 117,964 token，对应 102 块。</p>
+        <p>Full 唯一键 = 1 × 102 + 128 ×
+        (113 − 102) = 1,510。</p><h3>线性注意力状态如何计数</h3><p>线性注意力（GDN）在特定前缀位置保存状态，以便后续请求从该位置继续计算。此模型每份完整状态分为 3 个键，合计 62.8125 MiB。卷积状态为 BF16，递归状态为 FP32。按固定切分，各组首条请求在第 56、112、113 块末尾保存状态。每组共享 1 个位置，每条请求另有 2 个独立位置。去重后共 1 × 1 + 128 × 2 = <b>257 份</b>。</p><div class="scroll"><table><thead><tr><th>对象组</th><td>唯一键数</td><td>每键 MiB</td><td>有效 GiB</td><td>对齐后 GiB</td></tr></thead><tbody><tr><th>full</th><td>1,510</td>
+        <td>24.75000</td><td>36.496582</td>
+        <td>36.496582</td></tr><tr><th>gdn_0</th><td>257</td>
+        <td>20.93750</td><td>5.254822</td>
+        <td>5.254822</td></tr><tr><th>gdn_1</th><td>257</td>
+        <td>20.93750</td><td>5.254822</td>
+        <td>5.254822</td></tr><tr><th>gdn_2</th><td>257</td>
+        <td>20.93750</td><td>5.254822</td>
+        <td>5.254822</td></tr></tbody></table></div><h3>外池 DRAM 总容量如何计算</h3>
+    <p>每键按 4,096 B 对齐，合计 52.261047 GiB。
+    加上 10% 额外预留（5.226105 GiB），以及每个实例已有的 0 GiB
+    和暂存的 0 GiB，外池规划需求为 57.487152 GiB。
+    按 90% 水线反推，向上取整到 1 GiB 的倍数。
+    外池共需 <b>64 GiB</b>。</p><h3>保存策略对比</h3><div class="scroll"><table><thead><tr><th>策略</th><td>状态份数</td><td>分配 GiB</td><td>建议总量 GiB</td></tr></thead><tbody><tr><th>固定切分</th><td>257</td>
+                    <td>52.2610</td><td>64
+                    </td></tr><tr><th>分叉补存</th><td>131</td>
+                    <td>44.5322</td><td>55
+                    </td></tr><tr><th>限制状态数 ≤ 3</th><td>384</td>
+                    <td>60.0513</td><td>74
+                    </td></tr><tr><th>全部公开块保存状态</th><td>1,510</td>
+                    <td>129.1205</td><td>158
+                    </td></tr></tbody></table></div><p>若取消前缀共享且每个公开块都保留完整状态，
+        该键域分配上界为 1,236.820 GiB。</p><ul><li>共享折扣以同组前缀哈希和键域一致为前提，实际输入需核对。</li><li>假设每条请求独占单步预算，末次保留最后可发布的整块。</li><li>未提供主机可注册净预算，需核实主机余量。</li></ul></div></details><details class="panel breakdown" open>
+        <summary>32 组前缀 · 计算明细与策略对比</summary><div><p>Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8 · 权重 W8A8 MXFP8 · KV BF16 ·
+        每条 131,072 输入 + 1 输出，128 条，
+        并发 32，目标重复率 90.00%。</p>
+        <p>块长 1,152，哈希前瞻 1 token。
+        每条 113 个完整块，尾部 896 token 不发布。
+        同组共享 117,964 token，对应 102 块。</p>
+        <p>Full 唯一键 = 32 × 102 + 128 ×
+        (113 − 102) = 4,672。</p><h3>线性注意力状态如何计数</h3><p>线性注意力（GDN）在特定前缀位置保存状态，以便后续请求从该位置继续计算。此模型每份完整状态分为 3 个键，合计 62.8125 MiB。卷积状态为 BF16，递归状态为 FP32。按固定切分，各组首条请求在第 56、112、113 块末尾保存状态。每组共享 1 个位置，每条请求另有 2 个独立位置。去重后共 32 × 1 + 128 × 2 = <b>288 份</b>。</p><div class="scroll"><table><thead><tr><th>对象组</th><td>唯一键数</td><td>每键 MiB</td><td>有效 GiB</td><td>对齐后 GiB</td></tr></thead><tbody><tr><th>full</th><td>4,672</td>
+        <td>24.75000</td><td>112.921875</td>
+        <td>112.921875</td></tr><tr><th>gdn_0</th><td>288</td>
+        <td>20.93750</td><td>5.888672</td>
+        <td>5.888672</td></tr><tr><th>gdn_1</th><td>288</td>
+        <td>20.93750</td><td>5.888672</td>
+        <td>5.888672</td></tr><tr><th>gdn_2</th><td>288</td>
+        <td>20.93750</td><td>5.888672</td>
+        <td>5.888672</td></tr></tbody></table></div><h3>外池 DRAM 总容量如何计算</h3>
+    <p>每键按 4,096 B 对齐，合计 130.587891 GiB。
+    加上 10% 额外预留（13.058789 GiB），以及每个实例已有的 0 GiB
+    和暂存的 0 GiB，外池规划需求为 143.646680 GiB。
+    按 90% 水线反推，向上取整到 1 GiB 的倍数。
+    外池共需 <b>160 GiB</b>。</p><h3>保存策略对比</h3><div class="scroll"><table><thead><tr><th>策略</th><td>状态份数</td><td>分配 GiB</td><td>建议总量 GiB</td></tr></thead><tbody><tr><th>固定切分</th><td>288</td>
+                    <td>130.5879</td><td>160
+                    </td></tr><tr><th>分叉补存</th><td>224</td>
+                    <td>126.6621</td><td>155
+                    </td></tr><tr><th>限制状态数 ≤ 3</th><td>384</td>
+                    <td>136.4766</td><td>167
+                    </td></tr><tr><th>全部公开块保存状态</th><td>4,672</td>
+                    <td>399.5039</td><td>489
+                    </td></tr></tbody></table></div><p>若取消前缀共享且每个公开块都保留完整状态，
+        该键域分配上界为 1,236.820 GiB。</p><ul><li>共享折扣以同组前缀哈希和键域一致为前提，实际输入需核对。</li><li>假设每条请求独占单步预算，末次保留最后可发布的整块。</li><li>未提供主机可注册净预算，需核实主机余量。</li></ul></div></details></div>
+        <section class="notes"><h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></svg> 估算条件</h3><ul><li>未提供主机净预算的场景仅作条件试配，请核对可注册内存。</li><li>整批目标键同时保留，单机纯 DRAM，单副本。仅统计提供 DRAM 的 LocalService 实例。</li><li>按目标键全部提交计费，未计入未声明的暂存、副本或私有键。</li><li>静态去重估算，未回放请求、HBM 命中、外池写入和驱逐。并发数不改变本次容量。</li><li>额外预留为可选假设。规划水线限制每个实例的占用比例，未读取运行中的 MemCache 配置。</li><li>仅 Prefill 写入完整输入块，使用统一公开键域。Decode 不回写。</li><li>各前缀组轮转、组间无额外共享、后缀独立。每个场景单独冷起。</li><li>哈希前瞻和前缀等价性均需在实际部署验证。</li><li>线性注意力的检查点位置及各组实际保存情况需在目标部署验证。</li></ul></section></div></div></div></main></body></html>

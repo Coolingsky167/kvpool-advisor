@@ -1,0 +1,48 @@
+[
+  {
+    "catalog": {
+      "id": "deepseek-v3.2",
+      "weight_format": "未指定",
+      "kv": "bf16_fp16",
+      "index": "bf16_fp16"
+    },
+    "deployment": {
+      "block_alignment": 128,
+      "max_batched_tokens": 4096,
+      "max_model_len": 163840
+    },
+    "workload": {
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0,
+      "dataset_type": "prefix_cache",
+      "repeat_rate": 0.9,
+      "prefix_num": 32,
+      "prefix_test": false
+    },
+    "alignment_bytes": 4096,
+    "capacity": {
+      "services": 1,
+      "current_gib": 128,
+      "host_gib": null,
+      "step_gib": 1,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90,
+      "overhead_pct": 10,
+      "occupied_gib": 0,
+      "temporary_gib": 0
+    },
+    "replay": {
+      "backend": "memcache",
+      "scheduler": "serial",
+      "hbm_gib": 44,
+      "min_gib": 397,
+      "max_gib": 409,
+      "grid_mode": "exact",
+      "target_pct": 95
+    }
+  }
+]

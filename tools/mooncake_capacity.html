@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mooncake · 20 个模型的容量反查</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#172f41;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1280px;margin:22px auto;padding:0 25px 40px}header,.row,.menu{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}
+small,.note,footer{color:#52687a}small{font-size:12px;letter-spacing:.6px}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}
+button,select,input{font:inherit;color:inherit;border:1px solid #d3dce3;background:white;padding:6px 11px;border-radius:7px;cursor:pointer}input{width:104px}
+button[aria-pressed=true]{background:#113f5c;border-color:#113f5c;color:white}
+a{color:#046969}.note{font-size:13px;margin:8px 0}.menu{gap:5px}.card{background:white;border:1px solid #dce4e9;border-radius:12px;margin:14px 0;padding:17px 20px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}.kpi{background:#f3f7fa;padding:10px 15px;border-radius:8px}.kpi:last-child{background:#e5f6f2;color:#066a60}
+strong{font-size:25px;display:block;line-height:1.35}.plot{position:relative}svg{display:block;width:100%;max-height:240px;overflow:visible}
+.grid{overflow:auto;max-height:670px;margin-top:10px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}th,td{border-bottom:1px solid #e8eef2;padding:7px 12px}
+th{font-size:12px;font-weight:600;position:sticky;top:0;background:#ebf1f5;color:#3d576b}td:first-child,th:first-child{text-align:left}td:last-child{font-weight:700;color:#007568}
+tbody tr{cursor:pointer}tbody tr.active,tbody tr:hover{background:#eaf7f5}td button{padding:0;background:none;border:0}.big{color:#a44911;font-weight:650}
+#facts{background:#f3f7fa;border-radius:6px;padding:8px 12px}footer{font-size:13px}footer p{margin-bottom:5px}
+@media(max-width:740px){main{padding:0 10px}.cards{grid-template-columns:repeat(2,1fr)}.card{padding:12px}h1{font-size:22px}.grid{max-height:none}svg{min-width:720px}.plot{overflow:auto}}
+</style>
+<main>
+<header><div><small>MOONCAKE FAST25 &nbsp; / &nbsp; KV POOL &nbsp; / &nbsp; 离线验证</small><h1>20 个模型的容量反查</h1></div>
+<div class="menu" id="goals"><label>收益目标　</label><button>90%</button><button aria-pressed="true">95%</button><button>99%</button></div></header>
+<p class="note">23,608 条请求 · 前半预热 · 512 token 整块 · 44 GiB HBM · 单实例 DRAM · 高低水线 90% / 80% · 无 SSD</p>
+<section class="card">
+<div class="row"><select id="model" aria-label="查看模型"></select>
+<div class="menu"><label for="mode">查看口径　</label><select id="mode"><option value="ext">外池收益保留率</option><option value="total">综合复用收益保留率</option><option value="common">与网站相同的命中量目标</option></select></div></div>
+<div class="cards" id="metrics"></div>
+<div class="row"><h2>DRAM 容量与收益保留率</h2>
+<div class="menu" id="ranges"><button aria-pressed="true">边界附近</button><button>完整扫描</button></div></div>
+<p id="formula" class="note"></p><div class="plot"><svg id="chart" viewBox="0 0 1100 198" role="img" aria-label="横轴为 DRAM 容量 GiB，纵轴为收益保留率"></svg></div>
+<div class="row" id="facts"><div><label for="sample">检查 DRAM　</label><input type="number" min="1" step="1" id="sample"> GiB</div><span id="reading"></span></div>
+<p class="note" id="policy"></p></section>
+<section class="card">
+<div class="row"><h2 id="title"></h2><div class="menu"><select id="sort" aria-label="排列方式"><option value="model">按模型排列</option><option value="ratio">按总量倍数降序</option><option value="size">按外池容量降序</option></select> <a href="mooncake-capacity.csv" download>下载汇总 CSV</a></div></div>
+<p class="note">点型号查看曲线。表中所有容量均为 GiB。单层与两级总量分别以自身无压力可恢复量为基准。最后两列只看外池额外收益，容量不含 HBM。</p>
+<div class="grid"><table><thead><tr><th>模型</th><th>网站预设<br>首档</th><th>网站单层<br>逐 GiB</th><th>Python<br>单层</th><th>两级综合<br>首次总量</th><th>总量倍数<br>对网站单层</th><th>外池首次<br>DRAM</th><th>外池此后均达标<br>DRAM</th></tr></thead><tbody id="table"></tbody></table></div></section>
+<footer><p>“此后均达标”指在同一轨迹与规则下，从该容量到完全不触发驱逐，每个整数 GiB 均达标。曲线可能回落，模拟结果仅用于挑选压测候选。</p>
+<p>网站预设采用倍增的容量档，细分值通过网站上传版算法反查。两级复用需完整前缀和适用的状态或滑窗快照。主干和可选索引按 BF16，递归状态按 FP32，固定 4,096 token 切分，末个整块补存。未做真实 MemCache 验证。</p>
+<a href="https://kvcache.ai/tools/kv-cache-hit-rate-simulator/">网站模拟器</a>　<a href="mooncake-tier-targets.csv">边界与计数</a>　<a href="mooncake-tier-controls.csv">对照实验</a></footer>
+</main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id), num=x=>x.toLocaleString('en-US'), pct=x=>x.toFixed(3)+'%';
+let goal=95,wide=false,pts=[],first,stable,vals,invalid,score,r;
+$('model').innerHTML=data.items.filter(v=>v.目标百分比===95).map(v=>'<option value="'+v.型号ID+'">'+v.模型+'</option>').join('');
+function read(){
+ const x=Number($('sample').value);
+ if(!Number.isInteger(x)||x<1||x>=vals.length){$('reading').textContent='可查看 1 到 '+num(vals.length-1)+' GiB';return;}
+ const ok=score(x)>=goal && !invalid.has(x);
+ $('reading').textContent='DRAM 恢复 '+num(vals[x]*512)+' token　·　保留率 '+pct(score(x))+'　·　'+(ok?'达标':invalid.has(x)?'有写入失败':'未达标');
+}
+function plot(){
+ let a=wide?1:Math.max(1,first-Math.max(15,Math.ceil(first*.018))),b=wide?vals.length-1:Math.min(vals.length-1,stable+Math.max(20,Math.ceil(first*.028)));
+ let lo=goal-.1,hi=goal+.1;
+ for(let g=a;g<=b;g++){const v=score(g);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ const span=hi-lo;lo-=span*.08;hi+=span*.08;
+ const X=i=>66+(i-a)*1000/(b-a),Y=v=>155-122*(v-lo)/(hi-lo);
+ const line=(x,y,u,v,c,d='')=>'<path d="M'+x+' '+y+' L'+u+' '+v+'" stroke="'+c+'" stroke-dasharray="'+d+'"/>';
+ const txt=(x,y,v,c='#577084',align='middle')=>'<text x="'+x+'" y="'+y+'" font-size="12" text-anchor="'+align+'" fill="'+c+'">'+v+'</text>';
+ let svg='',d='';
+ for(let j=0;j<5;j++){let v=lo+j*(hi-lo)/4;svg+=line(66,Y(v),1066,Y(v),'#e1eaee')+txt(58,Y(v)+4,v.toFixed(span>10?1:2)+'%','#577084','end')}
+ for(let j=0;j<6;j++){let i=Math.round(a+(b-a)*j/5);svg+=txt(X(i),177,num(i))}
+ for(let i=a;i<=b;i++)d+=(i===a?'M':'L')+X(i).toFixed(2)+' '+Y(score(i)).toFixed(2);
+ svg+='<path d="'+d+'" fill="none" stroke="#235a8c" stroke-width="1.7"/>';
+ svg+=line(66,Y(goal),1066,Y(goal),'#c47331','6 4')+txt(1062,Y(goal)-6,'目标 '+goal+'%','#a04d0b','end');
+ svg+=line(X(first),26,X(first),155,'#7a64b9','4 4')+line(X(stable),26,X(stable),155,'#078572','4 4');
+ const center=Math.max(233,Math.min(894,(X(first)+X(stable))/2));
+ svg+=txt(center-12,16,'首次 '+num(first)+' GiB','#6b4cab','end')+txt(center+12,16,'此后均达标 '+num(stable)+' GiB','#006e61','start');
+ $('chart').innerHTML=svg;
+ $('chart').onclick=ev=>{const rect=$('chart').getBoundingClientRect();$('sample').value=Math.min(b,Math.max(a,Math.round(a+((ev.clientX-rect.left)*1100/rect.width-66)/1000*(b-a))));read()};
+}
+function refresh(){
+ const list=data.items.filter(v=>v.目标百分比===goal), sort=$('sort').value,mode=$('mode').value;
+ r=list.find(v=>v.型号ID===$('model').value);
+ const key=data.group[r.型号ID];vals=data.curves[key];invalid=new Set(data.failures[key]);
+ const h=r.HBM命中token, extra=r.外池无限命中token, baseline=mode==='ext'?extra:mode==='total'?h+extra:r.网站无限命中token;
+ first=mode==='ext'?r.外池首次DRAM_GiB:mode==='total'?r.综合首次DRAM_GiB:r.同网站命中量首次DRAM_GiB;
+ stable=mode==='ext'?r.外池此后均达标DRAM_GiB:mode==='total'?r.综合此后均达标DRAM_GiB:r.同网站命中量此后均达标DRAM_GiB;
+ score=i=>100*(vals[i]*512+(mode==='ext'?0:h))/baseline;
+ $('formula').textContent=(mode==='ext'?'DRAM 额外恢复量':'HBM 与 DRAM 合计恢复量')+' ÷ '+num(baseline)+' token。目标至少恢复 '+num(Math.ceil(goal*baseline/100))+' token。点曲线可查看任意档位。';
+ $('metrics').innerHTML=[['网站单层 · 细分',r.网站单层细扫GiB],['两级综合 · 首次总量',r.综合首次总GiB],['所选口径 · DRAM 首次',first],['DRAM 此后均达标',stable]].map(([t,v])=>'<div class="kpi">'+t+'<strong>'+num(v)+' GiB</strong></div>').join('');
+ $('policy').textContent=r.类型+'　·　主键 '+r.主键MiB.toFixed(2)+' MiB　·　每份快照 '+r.快照MiB.toFixed(2)+' MiB　·　从 1 逐档扫描到 '+num(vals.length-1)+' GiB，排除 '+invalid.size+' 个写入失败档。';
+ $('sample').max=vals.length-1;$('sample').value=stable;
+ $('title').textContent=goal+'% 目标下的容量对比';
+ if(sort!=='model'){const field=sort==='size'?'外池此后均达标DRAM_GiB':'综合首次总量除以网站单层';list.sort((a,b)=>b[field]-a[field])}
+ $('table').innerHTML=list.map(v=>'<tr class="'+(v===r?'active':'')+'" data-id="'+v.型号ID+'"><td><button>'+v.模型+'</button></td>'+[v.网站预设首档GiB,v.网站单层细扫GiB,v.Python单层GiB,v.综合首次总GiB].map(n=>'<td>'+num(n)+'</td>').join('')+'<td class="'+(v.综合首次总量除以网站单层>=2?'big':'')+'">'+v.综合首次总量除以网站单层.toFixed(2)+'×</td><td>'+num(v.外池首次DRAM_GiB)+'</td><td>'+num(v.外池此后均达标DRAM_GiB)+'</td></tr>').join('');
+ plot();read()
+}
+$('table').onclick=ev=>{const tr=ev.target.closest('tr');if(!tr)return;$('model').value=tr.dataset.id;refresh();$('model').scrollIntoView({block:'center'})};
+for(const k of ['sort','mode','model'])$(k).onchange=refresh;
+$('sample').oninput=read;
+for(const id of ['goals','ranges']){
+ let bs=$(id).querySelectorAll('button');
+ bs.forEach((btn,i)=>btn.onclick=()=>{bs.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));if(id==='goals'){goal=[90,95,99][i];refresh()}else{wide=Boolean(i);plot()}})
+}
+refresh();
+</script></html>

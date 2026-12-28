@@ -1,0 +1,16 @@
+{
+  "layout": {
+    "name": "A5 PC90 / 统一块长示例，按推导值手填",
+    "block_size": 1152,
+    "full_key_bytes": 25952256,
+    "state_group_bytes": [21954560, 21954560, 21954560]
+  },
+  "deployment": {
+    "block_alignment": 128, "hash_lookahead": 1,
+    "max_model_len": 262144, "max_batched_tokens": 65535,
+    "mtp_steps": 3, "mtp_full_layers": 1
+  },
+  "workload": "python3 aisbench_test.py --input_len 131072 --output_len 1 --data_num 128 --concurrency 32 --request_rate 0 --repeat_rate 0.9 --prefix_num 32",
+  "policy": {"mode": "fixed", "max_states": 3},
+  "capacity": {"services": 1, "busy_pct": 100, "waterline_pct": 90, "overhead_pct": 10, "current_gib": 128}
+}

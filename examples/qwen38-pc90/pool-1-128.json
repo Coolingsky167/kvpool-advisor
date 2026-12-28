@@ -1,0 +1,47 @@
+{
+  "catalog": {
+    "id": "qwen3.8-flash-next",
+    "weight_format": "未指定",
+    "kv": "bf16_fp16",
+    "index": "bf16_fp16",
+    "recurrent": "fp32"
+  },
+  "deployment": {
+    "block_alignment": 128,
+    "max_batched_tokens": 4096,
+    "max_model_len": 262144
+  },
+  "workload": {
+    "input_len": 131072,
+    "output_len": 1,
+    "data_num": 128,
+    "concurrency": 32,
+    "request_rate": 0,
+    "dataset_type": "prefix_cache",
+    "repeat_rate": 0.9,
+    "prefix_num": 1,
+    "prefix_test": false,
+    "seed": 1024
+  },
+  "alignment_bytes": 4096,
+  "capacity": {
+    "services": 1,
+    "current_gib": 128,
+    "host_gib": null,
+    "step_gib": 1,
+    "limit_gib": null,
+    "busy_pct": 100,
+    "waterline_pct": 90,
+    "overhead_pct": 10,
+    "occupied_gib": 0,
+    "temporary_gib": 0
+  },
+  "replay": {
+    "accounting": "pool",
+    "hbm_enabled": false,
+    "target_pct": 95,
+    "min_gib": 1,
+    "max_gib": 16,
+    "grid_mode": "exact"
+  }
+}

@@ -1,0 +1,684 @@
+[
+  {
+    "version": "1.2.0",
+    "scope": "static_full_retention",
+    "capacity": {
+      "services": 1,
+      "current_gib": 128,
+      "host_gib": null,
+      "step_gib": 1,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90,
+      "overhead_pct": 10,
+      "occupied_gib": 0,
+      "temporary_gib": 0
+    },
+    "source": "model",
+    "assumptions": [
+      "整批目标键同时保留，单机纯 DRAM，单副本。仅统计提供 DRAM 的 LocalService 实例。",
+      "按目标键全部提交计费，未计入未声明的暂存、副本或私有键。",
+      "静态去重估算，未回放请求、HBM 命中、外池写入和驱逐。并发数不改变本次容量。",
+      "额外预留为可选假设。规划水线限制每个实例的占用比例，未读取运行中的 MemCache 配置。",
+      "仅 Prefill 写入完整输入块，使用统一公开键域。Decode 不回写。",
+      "各前缀组轮转、组间无额外共享、后缀独立。每个场景单独冷起。",
+      "哈希前瞻和前缀等价性均需在实际部署验证。",
+      "线性注意力的检查点位置及各组实际保存情况需在目标部署验证。"
+    ],
+    "model": {
+      "name": "Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8",
+      "weight_format": "W8A8 MXFP8",
+      "model_type": "qwen3_5_moe_text",
+      "layer_types": [
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention"
+      ],
+      "full_layers": 10,
+      "state_layers": 30,
+      "kv_heads": 2,
+      "head_dim": 256,
+      "full_elements_per_token_per_layer": 1024,
+      "linear": {
+        "key_heads": 16,
+        "value_heads": 32,
+        "key_dim": 128,
+        "value_dim": 128,
+        "conv_rows": 3,
+        "conv_width": 8192,
+        "recurrent_elements": 524288
+      },
+      "mtp_layers": 1
+    },
+    "deployment": {
+      "tp": 1,
+      "pp": 1,
+      "pcp": 1,
+      "dcp": 1,
+      "dp": 1,
+      "replay_ssm": false,
+      "decode_write": false,
+      "ssd": false,
+      "mtp_steps": 3,
+      "mtp_full_layers": 1,
+      "hash_lookahead": 1,
+      "kv_dtype": "bf16",
+      "conv_dtype": "bf16",
+      "ssm_dtype": "fp32",
+      "max_model_len": 262144,
+      "max_batched_tokens": 65535,
+      "block_alignment": 128
+    },
+    "layout": {
+      "block_size": 1152,
+      "hash_lookahead": 1,
+      "full_layers": 11,
+      "full_bytes_per_token": 22528,
+      "full_key_bytes": 25952256,
+      "state_layer_bytes": 2195456,
+      "state_group_bytes": [
+        21954560,
+        21954560,
+        21954560
+      ],
+      "slot_bytes": 25952256,
+      "group_widths": [
+        11,
+        10,
+        10,
+        10
+      ],
+      "page_bytes": 2359296,
+      "state_padding_bytes": 163840,
+      "conv_layer_bytes": 98304,
+      "recurrent_layer_bytes": 2097152
+    },
+    "workload": {
+      "prefix_num": 1,
+      "prefix_test": false,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "effective_concurrency": 32,
+      "shared_tokens": 117964,
+      "shared_source": "target",
+      "prefix_groups": 1,
+      "repeated_groups": 1
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3,
+      "chunk_budget": 65535
+    },
+    "demand": {
+      "mode": "fixed",
+      "full_blocks": 113,
+      "shared_blocks": 102,
+      "tail_tokens": 896,
+      "full_keys": 1510,
+      "no_sharing_full_keys": 14464,
+      "checkpoints": 257,
+      "endpoints": [
+        56,
+        112,
+        113
+      ],
+      "objects": [
+        {
+          "kind": "full",
+          "count": 1510,
+          "key_bytes": 25952256
+        },
+        {
+          "kind": "gdn_0",
+          "count": 257,
+          "key_bytes": 21954560
+        },
+        {
+          "kind": "gdn_1",
+          "count": 257,
+          "key_bytes": 21954560
+        },
+        {
+          "kind": "gdn_2",
+          "count": 257,
+          "key_bytes": 21954560
+        }
+      ],
+      "warnings": [
+        "共享折扣以同组前缀哈希和键域一致为前提，实际输入需核对。",
+        "假设每条请求独占单步预算，末次保留最后可发布的整块。"
+      ]
+    },
+    "allocation": {
+      "alignment_bytes": 4096,
+      "payload_bytes": 56114872320,
+      "allocated_bytes": 56114872320,
+      "largest_key_bytes": 25952256,
+      "key_count": 2281,
+      "objects": [
+        {
+          "kind": "full",
+          "count": 1510,
+          "key_bytes": 25952256,
+          "aligned_key_bytes": 25952256,
+          "payload_bytes": 39187906560,
+          "allocated_bytes": 39187906560
+        },
+        {
+          "kind": "gdn_0",
+          "count": 257,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 5642321920,
+          "allocated_bytes": 5642321920
+        },
+        {
+          "kind": "gdn_1",
+          "count": 257,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 5642321920,
+          "allocated_bytes": 5642321920
+        },
+        {
+          "kind": "gdn_2",
+          "count": 257,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 5642321920,
+          "allocated_bytes": 5642321920
+        }
+      ]
+    },
+    "placements": {
+      "selected": {
+        "required_gib": 64,
+        "total_gib": 64,
+        "current_total_gib": 128,
+        "extra_total_gib": 0,
+        "extra_gib": 0,
+        "current_budget_gib": 115.2,
+        "pressure_gib": 57.487152099609375,
+        "pool_pressure_gib": 57.487152099609375,
+        "headroom_gib": 57.71284790039063,
+        "pool_headroom_gib": 57.71284790039063,
+        "busy_pct": 100,
+        "max_busy_pct": 100.0,
+        "fits_current": true,
+        "background_fits": true,
+        "current_valid": true,
+        "feasible": true,
+        "host_fits": null,
+        "limit_fits": null,
+        "host_shortfall_gib": null,
+        "warnings": [
+          "未提供主机可注册净预算，需核实主机余量。"
+        ],
+        "calculation": {
+          "allocation_gib": 52.26104736328125,
+          "reserve_gib": 5.226104736328125,
+          "background_gib": 0,
+          "equalization_gib": 0,
+          "before_waterline_gib": 57.487152099609375,
+          "waterline_allowance_gib": 6.387461344401042,
+          "before_rounding_gib": 63.874613444010414,
+          "rounding_gib": 0.12538655598958334,
+          "without_reserve_gib": 59,
+          "previous_total_gib": 63,
+          "previous_gap_per_instance_gib": 0.787152099609375
+        }
+      },
+      "concentrated": {
+        "required_gib": 64,
+        "total_gib": 64,
+        "current_total_gib": 128,
+        "extra_total_gib": 0,
+        "extra_gib": 0,
+        "current_budget_gib": 115.2,
+        "pressure_gib": 57.487152099609375,
+        "pool_pressure_gib": 57.487152099609375,
+        "headroom_gib": 57.71284790039063,
+        "pool_headroom_gib": 57.71284790039063,
+        "busy_pct": 100,
+        "max_busy_pct": 100.0,
+        "fits_current": true,
+        "background_fits": true,
+        "current_valid": true,
+        "feasible": true,
+        "host_fits": null,
+        "limit_fits": null,
+        "host_shortfall_gib": null,
+        "warnings": [
+          "未提供主机可注册净预算，需核实主机余量。"
+        ]
+      }
+    },
+    "reverse": {
+      "limit": 1000000,
+      "selected": 263,
+      "concentrated": 263
+    },
+    "sensitivity": {
+      "fixed": {
+        "checkpoints": 257,
+        "allocated_bytes": 56114872320,
+        "required_gib": 64,
+        "total_gib": 64,
+        "concentrated_gib": 64,
+        "concentrated_total_gib": 64,
+        "feasible": true
+      },
+      "junction": {
+        "checkpoints": 131,
+        "allocated_bytes": 47816048640,
+        "required_gib": 55,
+        "total_gib": 55,
+        "concentrated_gib": 55,
+        "concentrated_total_gib": 55,
+        "feasible": true
+      },
+      "bounded": {
+        "checkpoints": 384,
+        "allocated_bytes": 64479559680,
+        "required_gib": 74,
+        "total_gib": 74,
+        "concentrated_gib": 74,
+        "concentrated_total_gib": 74,
+        "feasible": true
+      },
+      "dense": {
+        "checkpoints": 1510,
+        "allocated_bytes": 138642063360,
+        "required_gib": 158,
+        "total_gib": 158,
+        "concentrated_gib": 158,
+        "concentrated_total_gib": 158,
+        "feasible": true
+      }
+    },
+    "unshared_dense_bytes": 1328025698304
+  },
+  {
+    "version": "1.2.0",
+    "scope": "static_full_retention",
+    "capacity": {
+      "services": 1,
+      "current_gib": 128,
+      "host_gib": null,
+      "step_gib": 1,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90,
+      "overhead_pct": 10,
+      "occupied_gib": 0,
+      "temporary_gib": 0
+    },
+    "source": "model",
+    "assumptions": [
+      "整批目标键同时保留，单机纯 DRAM，单副本。仅统计提供 DRAM 的 LocalService 实例。",
+      "按目标键全部提交计费，未计入未声明的暂存、副本或私有键。",
+      "静态去重估算，未回放请求、HBM 命中、外池写入和驱逐。并发数不改变本次容量。",
+      "额外预留为可选假设。规划水线限制每个实例的占用比例，未读取运行中的 MemCache 配置。",
+      "仅 Prefill 写入完整输入块，使用统一公开键域。Decode 不回写。",
+      "各前缀组轮转、组间无额外共享、后缀独立。每个场景单独冷起。",
+      "哈希前瞻和前缀等价性均需在实际部署验证。",
+      "线性注意力的检查点位置及各组实际保存情况需在目标部署验证。"
+    ],
+    "model": {
+      "name": "Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8",
+      "weight_format": "W8A8 MXFP8",
+      "model_type": "qwen3_5_moe_text",
+      "layer_types": [
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention",
+        "linear_attention",
+        "linear_attention",
+        "linear_attention",
+        "full_attention"
+      ],
+      "full_layers": 10,
+      "state_layers": 30,
+      "kv_heads": 2,
+      "head_dim": 256,
+      "full_elements_per_token_per_layer": 1024,
+      "linear": {
+        "key_heads": 16,
+        "value_heads": 32,
+        "key_dim": 128,
+        "value_dim": 128,
+        "conv_rows": 3,
+        "conv_width": 8192,
+        "recurrent_elements": 524288
+      },
+      "mtp_layers": 1
+    },
+    "deployment": {
+      "tp": 1,
+      "pp": 1,
+      "pcp": 1,
+      "dcp": 1,
+      "dp": 1,
+      "replay_ssm": false,
+      "decode_write": false,
+      "ssd": false,
+      "mtp_steps": 3,
+      "mtp_full_layers": 1,
+      "hash_lookahead": 1,
+      "kv_dtype": "bf16",
+      "conv_dtype": "bf16",
+      "ssm_dtype": "fp32",
+      "max_model_len": 262144,
+      "max_batched_tokens": 65535,
+      "block_alignment": 128
+    },
+    "layout": {
+      "block_size": 1152,
+      "hash_lookahead": 1,
+      "full_layers": 11,
+      "full_bytes_per_token": 22528,
+      "full_key_bytes": 25952256,
+      "state_layer_bytes": 2195456,
+      "state_group_bytes": [
+        21954560,
+        21954560,
+        21954560
+      ],
+      "slot_bytes": 25952256,
+      "group_widths": [
+        11,
+        10,
+        10,
+        10
+      ],
+      "page_bytes": 2359296,
+      "state_padding_bytes": 163840,
+      "conv_layer_bytes": 98304,
+      "recurrent_layer_bytes": 2097152
+    },
+    "workload": {
+      "prefix_num": 32,
+      "prefix_test": false,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "effective_concurrency": 32,
+      "shared_tokens": 117964,
+      "shared_source": "target",
+      "prefix_groups": 32,
+      "repeated_groups": 32
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3,
+      "chunk_budget": 65535
+    },
+    "demand": {
+      "mode": "fixed",
+      "full_blocks": 113,
+      "shared_blocks": 102,
+      "tail_tokens": 896,
+      "full_keys": 4672,
+      "no_sharing_full_keys": 14464,
+      "checkpoints": 288,
+      "endpoints": [
+        56,
+        112,
+        113
+      ],
+      "objects": [
+        {
+          "kind": "full",
+          "count": 4672,
+          "key_bytes": 25952256
+        },
+        {
+          "kind": "gdn_0",
+          "count": 288,
+          "key_bytes": 21954560
+        },
+        {
+          "kind": "gdn_1",
+          "count": 288,
+          "key_bytes": 21954560
+        },
+        {
+          "kind": "gdn_2",
+          "count": 288,
+          "key_bytes": 21954560
+        }
+      ],
+      "warnings": [
+        "共享折扣以同组前缀哈希和键域一致为前提，实际输入需核对。",
+        "假设每条请求独占单步预算，末次保留最后可发布的整块。"
+      ]
+    },
+    "allocation": {
+      "alignment_bytes": 4096,
+      "payload_bytes": 140217679872,
+      "allocated_bytes": 140217679872,
+      "largest_key_bytes": 25952256,
+      "key_count": 5536,
+      "objects": [
+        {
+          "kind": "full",
+          "count": 4672,
+          "key_bytes": 25952256,
+          "aligned_key_bytes": 25952256,
+          "payload_bytes": 121248940032,
+          "allocated_bytes": 121248940032
+        },
+        {
+          "kind": "gdn_0",
+          "count": 288,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 6322913280,
+          "allocated_bytes": 6322913280
+        },
+        {
+          "kind": "gdn_1",
+          "count": 288,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 6322913280,
+          "allocated_bytes": 6322913280
+        },
+        {
+          "kind": "gdn_2",
+          "count": 288,
+          "key_bytes": 21954560,
+          "aligned_key_bytes": 21954560,
+          "payload_bytes": 6322913280,
+          "allocated_bytes": 6322913280
+        }
+      ]
+    },
+    "placements": {
+      "selected": {
+        "required_gib": 160,
+        "total_gib": 160,
+        "current_total_gib": 128,
+        "extra_total_gib": 32,
+        "extra_gib": 32,
+        "current_budget_gib": 115.2,
+        "pressure_gib": 143.6466796875,
+        "pool_pressure_gib": 143.6466796875,
+        "headroom_gib": -28.4466796875,
+        "pool_headroom_gib": -28.4466796875,
+        "busy_pct": 100,
+        "max_busy_pct": 80.19,
+        "fits_current": false,
+        "background_fits": true,
+        "current_valid": true,
+        "feasible": true,
+        "host_fits": null,
+        "limit_fits": null,
+        "host_shortfall_gib": null,
+        "warnings": [
+          "未提供主机可注册净预算，需核实主机余量。"
+        ],
+        "calculation": {
+          "allocation_gib": 130.587890625,
+          "reserve_gib": 13.0587890625,
+          "background_gib": 0,
+          "equalization_gib": 0,
+          "before_waterline_gib": 143.6466796875,
+          "waterline_allowance_gib": 15.9607421875,
+          "before_rounding_gib": 159.607421875,
+          "rounding_gib": 0.392578125,
+          "without_reserve_gib": 146,
+          "previous_total_gib": 159,
+          "previous_gap_per_instance_gib": 0.5466796875
+        }
+      },
+      "concentrated": {
+        "required_gib": 160,
+        "total_gib": 160,
+        "current_total_gib": 128,
+        "extra_total_gib": 32,
+        "extra_gib": 32,
+        "current_budget_gib": 115.2,
+        "pressure_gib": 143.6466796875,
+        "pool_pressure_gib": 143.6466796875,
+        "headroom_gib": -28.4466796875,
+        "pool_headroom_gib": -28.4466796875,
+        "busy_pct": 100,
+        "max_busy_pct": 80.19,
+        "fits_current": false,
+        "background_fits": true,
+        "current_valid": true,
+        "feasible": true,
+        "host_fits": null,
+        "limit_fits": null,
+        "host_shortfall_gib": null,
+        "warnings": [
+          "未提供主机可注册净预算，需核实主机余量。"
+        ]
+      }
+    },
+    "reverse": {
+      "limit": 1000000,
+      "selected": 61,
+      "concentrated": 61
+    },
+    "sensitivity": {
+      "fixed": {
+        "checkpoints": 288,
+        "allocated_bytes": 140217679872,
+        "required_gib": 160,
+        "total_gib": 160,
+        "concentrated_gib": 160,
+        "concentrated_total_gib": 160,
+        "feasible": true
+      },
+      "junction": {
+        "checkpoints": 224,
+        "allocated_bytes": 136002404352,
+        "required_gib": 155,
+        "total_gib": 155,
+        "concentrated_gib": 155,
+        "concentrated_total_gib": 155,
+        "feasible": true
+      },
+      "bounded": {
+        "checkpoints": 384,
+        "allocated_bytes": 146540593152,
+        "required_gib": 167,
+        "total_gib": 167,
+        "concentrated_gib": 167,
+        "concentrated_total_gib": 167,
+        "feasible": true
+      },
+      "dense": {
+        "checkpoints": 4672,
+        "allocated_bytes": 428964052992,
+        "required_gib": 489,
+        "total_gib": 489,
+        "concentrated_gib": 489,
+        "concentrated_total_gib": 489,
+        "feasible": true
+      }
+    },
+    "unshared_dense_bytes": 1328025698304
+  }
+]

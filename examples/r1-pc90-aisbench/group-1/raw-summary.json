@@ -1,0 +1,15 @@
+{
+  "mode": "raw",
+  "groups": 1,
+  "requests": 128,
+  "tokens": 16777220,
+  "lengths": {
+    "131072": 124,
+    "131073": 4
+  },
+  "lcp": {
+    "1": 117963
+  },
+  "blocks": 3562,
+  "total_blocks": 32772
+}

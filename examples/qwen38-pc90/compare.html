@@ -1,0 +1,108 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>PC90 命中率与容量 · V1.2 和 V1.3 对照</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f9;color:#142e43;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1150px,96%);margin:24px auto}header,.split,.legend,nav,.readout{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header,.split{justify-content:space-between}h1,h2,h3,p,figure{margin:0}h1{font-size:26px}h2{font-size:18px}h3,figcaption{font-size:14px;font-weight:600}
+small,p,footer,figcaption{color:#50687a;font-size:13px}p,footer{margin-top:8px}a{color:#076d68;text-underline-offset:3px}
+section{margin:15px 0;background:white;border:1px solid #d7e2ea;border-radius:13px;padding:17px 22px}
+.charts,.lower{display:grid;gap:16px;grid-template-columns:604fr 440fr;align-items:center;margin:12px 0}
+.lower{grid-template-columns:1fr 1fr;align-items:start;margin:0}.lower section{margin:0;min-width:0}
+figure{min-width:0}svg{width:100%;display:block;cursor:crosshair;touch-action:pan-y}
+svg text{fill:#526c7e;font-size:12px}path{stroke:#e3e9ee;stroke-width:1.1}.target path{stroke:#93611e;stroke-dasharray:3 4}
+.target text{fill:#88510b;font-weight:700}.old,.new{stroke:#bb5a1d;fill:white;stroke-width:1.8}.new{stroke:#047775}
+polyline{fill:none!important;stroke-linejoin:round}polyline.new{stroke-width:3.6}polyline.old{stroke-width:2;stroke-dasharray:5 3}
+.pin{stroke-width:2.5}.cursor{stroke:#70849a;stroke-dasharray:3 2}
+.legend{font-size:13px}.legend span:before{content:"";display:inline-block;vertical-align:middle;margin-right:6px;width:24px;border-top:2px dashed currentColor}
+.legend span:last-child:before{border-top-style:solid;border-width:3px}.before{color:#aa4e13}.after,b{color:#006d6d}
+.readout{background:#edf6f5;border-radius:7px;padding:9px 14px;gap:12px}
+output{font-weight:600;min-width:58px}input{accent-color:#047775;flex:1;min-width:100px}
+.scroll{overflow:auto;margin-top:12px}table{border-collapse:collapse;font-size:13px;width:100%;text-align:right;white-space:nowrap}
+th,td{padding:6px 9px;border-bottom:1px solid #e2e9ee}thead th{background:#f1f5f8;color:#455e71;font-weight:600}
+tr>:first-child{text-align:left}.summary thead tr:nth-child(2)>:first-child{text-align:right}.summary [colspan]{text-align:center;border-left:2px solid white}
+.summary td:is(:nth-child(6),:nth-child(8),:nth-child(10)),.summary thead tr:nth-child(2) th:nth-child(odd){border-left:1px solid #dce5eb}
+tbody tr:last-child{background:#f1f9f8}tbody tr:hover{background:#fff5e7}.change{color:#9a481d;font-weight:600}
+details{margin-top:12px;border-top:1px solid #dce5eb;padding-top:10px}summary{cursor:pointer;font-weight:600}
+@media(max-width:1110px){.lower{grid-template-columns:1fr}}
+@media(max-width:990px){.charts{grid-template-columns:1fr;justify-items:center}figure{width:100%;max-width:650px}
+section{padding:14px}h1{font-size:21px}h2{font-size:16px}main{margin:12px auto}.readout input{order:5;flex-basis:100%}.readout{gap:8px;font-size:12px}th,td{padding:6px}}
+@media print{body{background:white}main{margin:0;width:100%}section{break-inside:avoid}nav,input{display:none}.charts{grid-template-columns:604fr 440fr}.lower{grid-template-columns:1fr 1fr}th,td{padding:3px;font-size:10px}}
+</style>
+    <main><header><div><small>KV POOL　/　Qwen3.8-Flash-Next　/　离线模拟</small>
+    <h1>PC90 命中率与容量 · V1.2 → V1.3</h1></div>
+    <nav><a href="concurrent-32.html">32 组调度</a><a href="concurrent-1.html">1 组调度</a>
+    <a href="compare.csv" download>下载逐档对照 CSV ↓</a></nav></header>
+    <section><div class="split"><h2>32 组预热达到 85%　首次 <span class="change">198 → <b>200</b></span> GiB，连续达标从 200 GiB 起</h2>
+    <div class="legend"><span class="before">V1.2 按字节回收</span><span class="after">V1.3 按键数回收</span></div></div>
+    <p>单 P 并发 32，关闭 HBM 跨请求复用。每档从空池独立回放，扩容后命中率可能回落。横轴为外池 DRAM 容量（GiB），移动光标或拖动滑块可对照两版数值。</p>
+    <div class="charts"><figure><figcaption>外池命中率 · 160–210 GiB</figcaption><svg viewBox="0 0 604 232" role="img" aria-label="外池命中率 · 160–210 GiB" data-start="160" data-end="210" data-width="604" data-floor="0"><g><text x="35" y="202.0" text-anchor="end">0%</text><path d="M43 198.0H583"/></g><g><text x="35" y="162.4" text-anchor="end">20%</text><path d="M43 158.4H583"/></g><g><text x="35" y="122.9" text-anchor="end">40%</text><path d="M43 118.9H583"/></g><g><text x="35" y="83.3" text-anchor="end">60%</text><path d="M43 79.3H583"/></g><g><text x="35" y="43.8" text-anchor="end">80%</text><path d="M43 39.8H583"/></g><g><text x="35" y="24.0" text-anchor="end">90%</text><path d="M43 20.0H583"/></g><text x="43.0" y="220" text-anchor="middle">160</text><text x="97.0" y="220" text-anchor="middle">165</text><text x="151.0" y="220" text-anchor="middle">170</text><text x="205.0" y="220" text-anchor="middle">175</text><text x="259.0" y="220" text-anchor="middle">180</text><text x="313.0" y="220" text-anchor="middle">185</text><text x="367.0" y="220" text-anchor="middle">190</text><text x="421.0" y="220" text-anchor="middle">195</text><text x="475.0" y="220" text-anchor="middle">200</text><text x="529.0" y="220" text-anchor="middle">205</text><text x="583.0" y="220" text-anchor="middle">210</text><polyline class="new" points="43.0,198.0 53.8,198.0 64.6,198.0 75.4,198.0 86.2,196.6 97.0,193.9 107.8,191.1 118.6,188.4 129.4,187.0 140.2,184.3 151.0,182.9 161.8,180.1 172.6,177.4 183.4,176.0 194.2,173.3 205.0,170.5 215.8,169.2 226.6,166.4 237.4,165.0 248.2,162.3 259.0,158.2 269.8,148.6 280.6,144.5 291.4,141.9 302.2,129.5 313.0,115.8 323.8,103.5 334.6,68.0 345.4,66.7 356.2,63.9 367.0,59.5 377.8,55.3 388.6,51.3 399.4,50.0 410.2,36.2 421.0,36.2 431.8,36.2 442.6,33.4 453.4,33.3 464.2,31.9 475.0,29.2 485.8,26.4 496.6,26.4 507.4,26.4 518.2,26.4 529.0,22.2 539.8,22.2 550.6,22.2 561.4,22.2 572.2,22.2 583.0,22.2"/><polyline class="old" points="43.0,198.0 53.8,198.0 64.6,198.0 75.4,198.0 86.2,196.6 97.0,193.9 107.8,191.1 118.6,188.4 129.4,187.0 140.2,184.3 151.0,182.9 161.8,180.1 172.6,177.4 183.4,176.0 194.2,173.3 205.0,170.5 215.8,166.4 226.6,165.0 237.4,163.7 248.2,162.3 259.0,158.2 269.8,139.2 280.6,135.0 291.4,122.7 302.2,128.2 313.0,76.3 323.8,68.0 334.6,68.1 345.4,64.0 356.2,63.8 367.0,59.7 377.8,55.3 388.6,36.2 399.4,36.2 410.2,36.2 421.0,36.2 431.8,36.2 442.6,33.4 453.4,29.2 464.2,30.5 475.0,27.8 485.8,26.4 496.6,26.4 507.4,26.4 518.2,26.4 529.0,22.2 539.8,22.2 550.6,22.2 561.4,22.2 572.2,22.2 583.0,22.2"/><path class="cursor"/><circle class="new pin" r="5"/><circle class="old pin" r="4"/></svg></figure><figure><figcaption>局部放大 · 85% 附近</figcaption><svg viewBox="0 0 440 232" role="img" aria-label="局部放大 · 85% 附近" data-start="192" data-end="206" data-width="440" data-floor="72"><g><text x="35" y="202.0" text-anchor="end">72%</text><path d="M43 198.0H419"/></g><g><text x="35" y="162.4" text-anchor="end">76%</text><path d="M43 158.4H419"/></g><g><text x="35" y="122.9" text-anchor="end">80%</text><path d="M43 118.9H419"/></g><g><text x="35" y="103.1" text-anchor="end">82%</text><path d="M43 99.1H419"/></g><g class="target"><text x="35" y="73.4" text-anchor="end">85%</text><path d="M43 69.4H419"/></g><g><text x="35" y="43.8" text-anchor="end">88%</text><path d="M43 39.8H419"/></g><g><text x="35" y="24.0" text-anchor="end">90%</text><path d="M43 20.0H419"/></g><text x="43.0" y="220" text-anchor="middle">192</text><text x="96.7" y="220" text-anchor="middle">194</text><text x="150.4" y="220" text-anchor="middle">196</text><text x="204.1" y="220" text-anchor="middle">198</text><text x="257.9" y="220" text-anchor="middle">200</text><text x="311.6" y="220" text-anchor="middle">202</text><text x="365.3" y="220" text-anchor="middle">204</text><text x="419.0" y="220" text-anchor="middle">206</text><polyline class="new" points="43.0,176.5 69.9,169.9 96.7,100.8 123.6,100.9 150.4,100.9 177.3,86.9 204.1,86.7 231.0,79.6 257.9,65.8 284.7,52.0 311.6,52.0 338.4,52.0 365.3,51.8 392.1,31.2 419.0,31.2"/><circle class="new" cx="43.0" cy="176.5" r="3"/><circle class="new" cx="69.9" cy="169.9" r="3"/><circle class="new" cx="96.7" cy="100.8" r="3"/><circle class="new" cx="123.6" cy="100.9" r="3"/><circle class="new" cx="150.4" cy="100.9" r="3"/><circle class="new" cx="177.3" cy="86.9" r="3"/><circle class="new" cx="204.1" cy="86.7" r="3"/><circle class="new" cx="231.0" cy="79.6" r="3"/><circle class="new" cx="257.9" cy="65.8" r="3"/><circle class="new" cx="284.7" cy="52.0" r="3"/><circle class="new" cx="311.6" cy="52.0" r="3"/><circle class="new" cx="338.4" cy="52.0" r="3"/><circle class="new" cx="365.3" cy="51.8" r="3"/><circle class="new" cx="392.1" cy="31.2" r="3"/><circle class="new" cx="419.0" cy="31.2" r="3"/><polyline class="old" points="43.0,100.8 69.9,100.8 96.7,100.8 123.6,100.9 150.4,100.9 177.3,86.9 204.1,65.8 231.0,72.7 257.9,59.0 284.7,52.0 311.6,52.0 338.4,52.0 365.3,52.0 392.1,31.2 419.0,31.2"/><circle class="old" cx="43.0" cy="100.8" r="3"/><circle class="old" cx="69.9" cy="100.8" r="3"/><circle class="old" cx="96.7" cy="100.8" r="3"/><circle class="old" cx="123.6" cy="100.9" r="3"/><circle class="old" cx="150.4" cy="100.9" r="3"/><circle class="old" cx="177.3" cy="86.9" r="3"/><circle class="old" cx="204.1" cy="65.8" r="3"/><circle class="old" cx="231.0" cy="72.7" r="3"/><circle class="old" cx="257.9" cy="59.0" r="3"/><circle class="old" cx="284.7" cy="52.0" r="3"/><circle class="old" cx="311.6" cy="52.0" r="3"/><circle class="old" cx="338.4" cy="52.0" r="3"/><circle class="old" cx="365.3" cy="52.0" r="3"/><circle class="old" cx="392.1" cy="31.2" r="3"/><circle class="old" cx="419.0" cy="31.2" r="3"/><path class="cursor"/><circle class="new pin" r="5"/><circle class="old pin" r="4"/></svg></figure></div>
+    <div class="readout"><output for="capacity"></output><input id="capacity" type="range" min="160" max="210"
+    value="198" step="1" aria-label="逐档查看外池容量（GiB）">
+    <strong class="before" id="before"></strong><strong class="after" id="after"></strong><span id="delta"></span></div>
+    <p>V1.2 从 198 到 199 GiB 回落（85.3638% → 84.6695%），跌破 85%。
+    V1.3 从 194 到 195 GiB 略有回落（81.8283% → 81.8176%），仍高于 80%。</p>
+    </section>
+    <section><div class="split"><h2>四组单 P 回放</h2><small>容量单位为 GiB　·　变化项显示 V1.2 → V1.3，相同值只列一次</small></div>
+    <div class="scroll"><table class="summary"><thead>
+    <tr><th rowspan="2">场景</th><th rowspan="2">128 GiB</th><th rowspan="2">无限容量</th>
+    <th rowspan="2">首个命中</th><th rowspan="2">达到参考值</th>
+    <th colspan="2">≥ 80%</th><th colspan="2">≥ 85%</th><th colspan="2">≥ 88%</th></tr>
+    <tr><th>首次</th><th>连续</th><th>首次</th><th>连续</th><th>首次</th><th>连续</th></tr></thead><tbody><tr><td>1 组 · 冷启</td><td>88.1409%</td><td>88.1409%</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td></tr><tr><td>1 组 · 预热</td><td>88.8672%</td><td>88.8672%</td><td>6</td><td><span class="change">7 → <b>6</b></span></td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td></tr><tr><td>32 组 · 冷启</td><td>0.0000%</td><td>65.6357%</td><td>177</td><td><span class="change">205 → <b>206</b></span></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>32 组 · 预热</td><td>0.0000%</td><td>88.8672%</td><td>164</td><td>205</td><td><span class="change">192 → <b>194</b></span></td><td><span class="change">192 → <b>194</b></span></td><td><span class="change">198 → <b>200</b></span></td><td>200</td><td>205</td><td>205</td></tr></tbody></table></div>
+    <p>首次取最小可用达标档，连续取从该档到扫描末档全部达标的起点。横线表示扫描内无符合条件的档位。
+    无限容量为同调度下的参考命中率，未预热时恢复位置可能随调度变化。1 组的 128 GiB 超出扫描末档，单独回放无驱逐，结果与无限容量相同。</p>
+    <details><summary>展开串行回放对照</summary><div class="scroll"><table class="summary"><thead>
+    <tr><th rowspan="2">场景</th><th rowspan="2">128 GiB</th><th rowspan="2">无限容量</th>
+    <th rowspan="2">首个命中</th><th rowspan="2">达到参考值</th>
+    <th colspan="2">≥ 80%</th><th colspan="2">≥ 85%</th><th colspan="2">≥ 88%</th></tr>
+    <tr><th>首次</th><th>连续</th><th>首次</th><th>连续</th><th>首次</th><th>连续</th></tr></thead><tbody><tr><td>1 组 · 冷启</td><td>86.8164%</td><td>86.8164%</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>—</td><td>—</td></tr><tr><td>1 组 · 预热</td><td>88.8672%</td><td>88.8672%</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td><td>6</td></tr><tr><td>32 组 · 冷启</td><td>0.0000%</td><td>65.6250%</td><td>183</td><td><span class="change">189 → <b>206</b></span></td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>32 组 · 预热</td><td>0.0000%</td><td>88.8672%</td><td>163</td><td><span class="change">169 → <b>204</b></span></td><td><span class="change">164 → <b>192</b></span></td><td><span class="change">164 → <b>192</b></span></td><td><span class="change">165 → <b>198</b></span></td><td><span class="change">165 → <b>198</b></span></td><td><span class="change">169 → <b>204</b></span></td><td><span class="change">169 → <b>204</b></span></td></tr></tbody></table></div></details></section>
+    <div class="lower"><section><h2>32 组预热的关键档位</h2><div class="scroll"><table><thead><tr><th>GiB</th><th>V1.2</th><th>V1.3</th>
+    <th>变化 / 百分点</th><th>正式驱逐键数</th></tr></thead><tbody><tr><th>128</th><td>0.000%</td><td>0.000%</td><td>0</td><td>11,661 → 11,693</td></tr><tr><th>169</th><td>6.943%</td><td>6.943%</td><td>0</td><td>11,043 → 10,888</td></tr><tr><th>185</th><td>61.545%</td><td>41.582%</td><td>-19.963</td><td>4,309 → 6,242</td></tr><tr><th>192</th><td>81.828%</td><td>74.170%</td><td>-7.658</td><td>2,044 → 2,389</td></tr><tr><th>198</th><td>85.364%</td><td>83.260%</td><td>-2.104</td><td>1,368 → 1,406</td></tr><tr><th>199</th><td>84.669%</td><td>83.975%</td><td>-0.694</td><td>1,382 → 1,414</td></tr><tr><th>200</th><td>86.058%</td><td>85.364%</td><td>-0.694</td><td>1,055 → 1,421</td></tr><tr><th>205</th><td>88.867%</td><td>88.867%</td><td>0</td><td>738 → 734</td></tr></tbody></table></div>
+    <p>正式驱逐只统计计分阶段，预热期的驱逐另见逐档 CSV。命中率变化按 V1.3 减 V1.2 计算。</p></section>
+    <section><h2>查询刷新策略对容量的影响</h2><div class="scroll"><table><thead><tr><th>查询时刷新</th><th>169 GiB</th>
+    <th>首次 ≥ 85%</th><th>首次达上限</th></tr></thead>
+    <tbody><tr><td>不刷新</td><td><span class="change">88.141% → <b>85.930%</b></span></td><td><span class="change">166 → <b>167</b></span></td><td><span class="change">171 → <b>177</b></span></td></tr><tr><td>仅 Full</td><td><span class="change">87.404% → <b>86.667%</b></span></td><td><span class="change">167 → <b>169</b></span></td><td><span class="change">170 → <b>175</b></span></td></tr><tr><td>Full 与状态（默认）</td><td>6.943%</td><td><span class="change">198 → <b>200</b></span></td><td>205</td></tr></tbody></table></div>
+    <p>固定单 P、32 组预热，逐档模拟 1–205 GiB。只改变查询候选键时是否刷新 LRU 顺序，实际读取和重复写入查重仍刷新。首次达标档的单位为 GiB。</p>
+    <details open><summary>两版怎样决定驱逐量</summary>
+    <p>V1.2 逐键回收到低水位。V1.3 在分配前用量严格超过 90% 时记录向下取整的占用百分比 p，下一轮根据当时注册键数 N，按
+    ⌊N × (p − 80%) / 90%⌋ 估算驱逐键数。N 为正时取 1 至 N 个，按全局 LRU 跳过受保护的键。</p>
+    <p>不同键大小有差异，同样的键数可能释放不同的空间。后台执行时机和分片 LRU 采用近似，尚未用实机校准。</p></details>
+    </section></div>
+    <footer>正式输入 128 × 131,072 token，预热不计分。共享比例 90%，每步预算 8,192 token，每块 1,792 token。
+    预热后每条最多恢复 65 个完整共享块，命中率上限为 88.8671875%，按原始计数判断时 88.87% 已超出上限。<br>
+    <a href="concurrent.json">输入</a>　<a href="v1.2/concurrent.csv">V1.2 逐档值</a>　<a href="concurrent.csv">V1.3 逐档值</a>　
+    <a href="v1.2/concurrent-promotion.csv">V1.2 查询对照</a>　<a href="concurrent-promotion.csv">V1.3 查询对照</a></footer>
+    </main><script>const rates=[[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.69427490234375, 0.69427490234375], [2.08282470703125, 2.08282470703125], [3.47137451171875, 3.47137451171875], [4.85992431640625, 4.85992431640625], [5.55419921875, 5.55419921875], [6.9427490234375, 6.9427490234375], [7.63702392578125, 7.63702392578125], [9.02557373046875, 9.02557373046875], [10.41412353515625, 10.41412353515625], [11.1083984375, 11.1083984375], [12.4969482421875, 12.4969482421875], [13.885498046875, 13.885498046875], [15.96832275390625, 14.57977294921875], [16.66259765625, 15.96832275390625], [17.35687255859375, 16.66259765625], [18.0511474609375, 18.0511474609375], [20.11260986328125, 20.13397216796875], [29.72564697265625, 24.96185302734375], [31.8511962890625, 27.03399658203125], [38.07830810546875, 28.37982177734375], [35.27984619140625, 34.61761474609375], [61.5447998046875, 41.58172607421875], [65.71044921875, 47.7874755859375], [65.65704345703125, 65.74249267578125], [67.76123046875, 66.3726806640625], [67.83599853515625, 67.81463623046875], [69.90814208984375, 70.0042724609375], [72.1405029296875, 72.12982177734375], [81.82830810546875, 74.169921875], [81.82830810546875, 74.84283447265625], [81.82830810546875, 81.82830810546875], [81.817626953125, 81.817626953125], [81.817626953125, 81.817626953125], [83.23822021484375, 83.23822021484375], [85.36376953125, 83.25958251953125], [84.66949462890625, 83.9752197265625], [86.05804443359375, 85.36376953125], [86.76300048828125, 86.76300048828125], [86.76300048828125, 86.76300048828125], [86.76300048828125, 86.76300048828125], [86.76300048828125, 86.78436279296875], [88.8671875, 88.8671875], [88.8671875, 88.8671875], [88.8671875, 88.8671875], [88.8671875, 88.8671875], [88.8671875, 88.8671875], [88.8671875, 88.8671875]];
+const slider=document.querySelector('input'), plots=document.querySelectorAll('svg');
+function update(value){
+    slider.value=value;
+    const g=Number(slider.value),[a,b]=rates[g-160];
+    document.querySelector('output').textContent=g+' GiB';
+    document.querySelector('#before').textContent='V1.2  '+a.toFixed(4)+'%';
+    document.querySelector('#after').textContent='V1.3  '+b.toFixed(4)+'%';
+    document.querySelector('#delta').textContent=(b>a?'+':'')+(b-a).toFixed(4)+' 个百分点';
+    plots.forEach(svg=>{
+        const {start,end,width,floor}=svg.dataset;
+        const x=43+(width-64)*(g-start)/(end-start);
+        const visible=g>=start&&g<=end;
+        const cursor=svg.querySelector('.cursor');
+        cursor.setAttribute('d',visible?'M'+x+' 20V198':'');
+        svg.querySelectorAll('.pin').forEach((pin,i)=>{
+            pin.style.display=visible?'':'none';
+            pin.setAttribute('cx',x);
+            pin.setAttribute('cy',20+178*(90-(i?a:b))/(90-floor));
+        });
+    });
+}
+plots.forEach(svg=>{
+    function hover(e){
+        const {start,end,width}=svg.dataset, r=svg.getBoundingClientRect();
+        const fraction=((e.clientX-r.left)*width/r.width-43)/(width-64);
+        update(Math.round(+start+(end-start)*Math.max(0,Math.min(1,fraction))));
+    }
+    svg.addEventListener('pointermove',hover);
+    svg.addEventListener('click',hover);
+});
+slider.addEventListener('input',()=>update(slider.value));
+update(198);
+</script></html>

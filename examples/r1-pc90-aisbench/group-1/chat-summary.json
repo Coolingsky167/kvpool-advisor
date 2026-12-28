@@ -1,0 +1,15 @@
+{
+  "mode": "chat",
+  "groups": 1,
+  "requests": 128,
+  "tokens": 16777860,
+  "lengths": {
+    "131077": 124,
+    "131078": 4
+  },
+  "lcp": {
+    "1": 117965
+  },
+  "blocks": 3686,
+  "total_blocks": 32896
+}

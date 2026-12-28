@@ -1,0 +1,918 @@
+<!doctype html><html lang="zh-CN"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KV Pool · DRAM 容量规划</title><style>*{box-sizing:border-box}
+:root{--ink:#14283b;--muted:#597083;--edge:#dce5ec;--main:#087d71;--teal:#0e9485;--indigo:#6a75ca;--surface:#f3f6f9}
+body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(1320px,94%);margin:0 auto}
+main{padding-bottom:40px}
+header{background:white;border-bottom:1px solid var(--edge)}
+header .wrap{height:64px}
+.row,.brand,h2,h3,.tools,.badge,button,.offline{display:flex;gap:9px;align-items:center}
+.row{justify-content:space-between}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.6px}
+.logo{display:grid;place-items:center;background:var(--main);border-radius:9px;height:33px;width:33px;color:white}
+.logo svg{width:24px;height:24px}
+.version{font-size:11px;color:var(--muted);background:var(--surface);padding:1px 6px;border-radius:5px;letter-spacing:.3px}
+.offline{font-size:13px;color:var(--muted)}
+.offline i{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+.head{margin:26px 0 23px}
+h1,h2,h3,p{margin:0}
+h1{font-size:27px;letter-spacing:-.6px;line-height:1.35}
+h2{font-size:16px}
+h2 svg,.notes svg{color:var(--main)}
+h3{font-size:14px;margin-bottom:10px}
+p,li,.hint,.meta,.meterlabel,.aggregate{font-size:13px;color:var(--muted)}
+p{line-height:1.7;margin-top:7px;overflow-wrap:anywhere}
+a,.link{color:var(--main);text-decoration:none;font-size:13px}
+a:hover,.link:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit;padding:0 10px;border-radius:7px;border:1px solid #d1dce5;background:white}
+button{height:37px;padding:0 15px;font-weight:600;justify-content:center;font-size:13px;cursor:pointer}
+button[hidden]{display:none}
+button:hover{background:#e8f4f3}
+.dark{background:var(--ink);color:white;border:0}
+.dark:hover{background:#29465e}
+.quick{border-color:#87c5bc;color:var(--main)}
+.primary{height:42px;color:white;background:var(--main);font-size:15px;width:100%;border:0}
+.primary:hover{background:#07685e}
+.link{width:100%;border:0;font-weight:500;margin-top:6px;height:25px}
+.workspace{display:grid;grid-template-columns:324px minmax(0,1fr);gap:22px;align-items:start}
+.snapshot{max-width:1100px;margin:0 auto}
+.panel{border:1px solid var(--edge);border-radius:14px;background:white;box-shadow:0 2px 3px #20344903}
+.section,.group{padding:16px 20px;border-bottom:1px solid #e6edf2}
+.inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 13px}
+.models{display:grid;grid-template-columns:1.55fr 1fr;gap:6px}
+.catalog-count{font-size:12px;color:var(--muted);margin-bottom:10px}
+.group .directory>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0;padding:9px 10px;color:#075f56;border:1px solid #84bfb6;border-radius:8px;background:#f0faf7}
+.directory>summary span:first-child{overflow-wrap:anywhere;font-weight:600;line-height:1.4}
+.directory>summary span+span{font-size:12px;white-space:nowrap}
+.directory>summary::-webkit-details-marker{display:none}
+.directory .menu{border:1px solid var(--edge);padding:9px;border-radius:8px;background:#fff;box-shadow:0 3px 12px #2034490d}
+#filters{display:grid;grid-template-columns:40% minmax(0,1fr);gap:6px;margin-bottom:6px}
+#filters>*{min-width:0;margin:0;font-size:12px}
+.keep-note{margin:6px 0 9px}
+.workload select{min-width:0;text-overflow:ellipsis}
+.load-title{margin:0 0 10px;gap:6px;flex-wrap:wrap}
+.load-title h3{margin:0}
+.trace-export{height:29px;padding:0 9px;font-size:12px;color:#075f56;background:#f6fbfa;border-color:#b6d6cf}
+.workload [name=trace_source]{border-color:#84bfb6;background:#f0faf7;color:#075f56;font-weight:600}
+.load-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+.load-shortcuts button{height:32px;padding:0 4px;font-size:12px;color:var(--main)}
+.load-shortcuts button:disabled{cursor:default;color:#718394;background:#f5f7f9}
+.load-shortcuts [aria-pressed=true]{background:#e5f6f2;border-color:#76b7aa}
+.workload input:read-only:not([type=file]){background:#f5f7f9;color:#627987}
+.workload [name=prefix_test]{color:#075f56;border-color:#84bfb6}
+.workload [data-prefix-controls] .prefix-only{margin-top:9px}
+.group .load-warning{color:#9f500d;background:#fff6e8;padding:7px 10px;border-radius:6px}
+.load-summary{margin:0 0 13px;color:#22635e;overflow-wrap:anywhere}
+.load-summary:empty{display:none}
+#dataset-file{padding:6px;font-size:12px}
+#dataset-loader label{margin-top:8px}
+#dataset-import{width:100%;color:var(--main);margin-top:9px}
+#dataset-import:disabled{cursor:wait;background:#eef6f6}
+#dataset-status:not(.load-warning){color:#075f56}
+.refine{color:var(--main);background:#f0faf7;border-color:#a1d7ce;margin:12px 0;max-width:100%;height:auto;min-height:36px;white-space:normal}
+.model-list{max-height:min(38vh,355px);overflow-y:auto;overscroll-behavior:contain}
+.model-list h4{position:sticky;top:0;padding:4px 6px;font-size:11px;letter-spacing:.05em;margin:4px 0;color:var(--muted);background:#f3f7fa}
+.model-list button{display:block;width:100%;height:auto;padding:7px;text-align:left;font-size:12px;line-height:1.4;border:0;overflow-wrap:anywhere}
+.model-list button:hover,.model-list button:focus-visible,.model-list button:disabled{color:#067365;background:#e9f7f2;opacity:1}
+.layout-fields{margin:9px 0 12px}
+.decoder .row{flex-wrap:wrap}
+.decoder-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:9px;margin:14px 0}
+.decoder-items div{display:flex;flex-direction:column;gap:4px;padding:11px;border:1px solid #dbe9e7;background:#f8fbfa;border-radius:8px;overflow-wrap:anywhere}
+.decoder-items span,.decoder-items small{font-size:12px;color:var(--muted)}
+.decoder h3{margin:16px 0 4px}
+.decoder a{display:inline-block;margin-top:8px}
+.model{padding:0 4px;font-size:13px;white-space:nowrap}
+.model[aria-pressed=true]{color:#02685d;border-color:var(--teal);background:#e4f6f1;cursor:default}
+.group p{font-size:12px;line-height:1.55}
+.modelnote,.hybrid p:first-of-type{margin:7px 0 12px}
+.hybrid summary{margin-top:10px}
+.group select{font-size:13px;padding:0 5px}
+.pool p{margin:7px 0 12px}
+.pool .policyhint{margin:0}
+.pool-limit{margin-top:11px}
+.pool:has(option[value=standalone]:checked) .inprocess,.pool:has(option[value=in_process]:checked) .standalone{display:none}
+label{display:block;color:var(--muted);font-size:12px}
+.wide{grid-column:span 2}
+input,select,textarea{display:block;width:100%;margin-top:4px;height:35px;color:var(--ink);font-size:14px}
+textarea{height:auto;padding:8px;font:13px/1.6 Consolas,monospace;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #bfe5df;border-color:var(--main)}
+summary{cursor:pointer;color:var(--main);font-size:13px;font-weight:500}
+.group summary{margin-top:14px}
+.group details[open] summary{margin-bottom:12px}
+.actions{padding:15px 20px 11px}
+.results{min-width:0;display:flex;flex-direction:column;gap:17px}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.card:only-child,.card:last-child:nth-child(odd){grid-column:1/-1}
+.card,.block{padding:20px 23px}
+.card{--state:var(--main);--light:#e4f6f1}
+.amber{--state:#a35b09;--light:#fff2da}
+.red{--state:#bc4133;--light:#ffebe9}
+.muted{--state:#526778;--light:#edf2f6}
+.index{font-size:12px;color:#567387;background:#f1f5f8;border-radius:6px;padding:3px 6px}
+.badge{gap:4px;border-radius:20px;background:var(--light);color:var(--state);padding:4px 9px;font-size:12px;font-weight:600}
+.badge svg{width:14px;height:14px}
+.baseline{align-items:baseline;flex-wrap:wrap;gap:0 6px;margin-top:13px}
+.big{font-size:43px;font-weight:680;line-height:1.25;letter-spacing:-1.2px}
+.big small{font-size:15px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.aggregate{color:#28425a;font-weight:600}
+.meterlabel{margin:21px 0 9px}
+.rail,.measure{background:#eaf0f4;border-radius:5px;display:flex}
+.rail{height:9px;position:relative}
+.rail i{background:var(--teal);border-radius:5px}
+.rail em{position:absolute;width:2px;background:#23465a;height:15px;top:-3px}
+.red .rail i{background:#da6957}
+.amber .rail i{background:#d99132}
+.meta{margin-top:9px;font-size:12px}
+.meta strong{color:var(--state);font-weight:600}
+.stress{border-top:1px solid #e4ebf0;padding-top:13px;margin-top:17px;font-size:13px}
+.stress span{color:var(--muted)}
+.derivation{font-size:13px;margin:14px 0;container-type:inline-size}
+.derivation+.derivation{border-top:1px solid var(--edge);padding-top:16px}
+.keycount{margin-bottom:9px}
+.keycount b{color:var(--ink)}
+.component,.stage{display:grid;align-items:center;gap:10px;padding:4px 0}
+.component{grid-template-columns:minmax(116px,1fr) 1.6fr minmax(83px,auto)}
+.component span{display:flex;align-items:center;gap:7px}
+.component span:before{content:"";width:9px;height:9px;border-radius:3px;background:var(--key)}
+.component small,.stage small{font-size:12px;color:var(--muted)}
+.component b,.stage b{text-align:right}
+.stages{margin:11px 0 10px;border-top:1px solid #e6edf2;padding-top:10px}
+.stage{grid-template-columns:76px 101px minmax(0,1fr) 88px;overflow-wrap:anywhere}
+.stage:last-child b{font-size:15px;color:var(--main)}
+.measure{height:13px;overflow:hidden;background:#eff3f7}
+.measure i{background:var(--key)}
+.fullkv{--key:var(--teal)}
+.linear{--key:var(--indigo)}
+.prior{--key:#b8cfde}
+.reserve{--key:#d99132}
+.water{--key:#4b86bd}
+.whole{--key:var(--main)}
+.checks{background:#eff8f6;padding:9px 13px;border-radius:8px}
+.checks p{margin:0;color:#355e5c}
+.checks b{color:#095f58}
+.source{font-size:12px}
+.basis b{color:var(--ink)}
+@container (max-width:430px){
+ .component,.stage{grid-template-columns:1fr auto;gap:2px 5px}
+ .component small{grid-column:1;grid-row:2}
+ .component b,.stage b{grid-column:2;grid-row:1}
+ .stage small{grid-column:2;grid-row:2;text-align:right}
+ .measure{grid-column:1;grid-row:2;height:9px}
+}
+.table h2,.table p{padding:16px 22px;margin:0}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+thead{background:#f5f8fa;color:var(--muted);font-size:12px}
+td,th{padding:10px 14px;border-bottom:1px solid #e8edf1}
+th{text-align:left;padding-left:22px}
+td{text-align:right}
+td:last-child{padding-right:22px}
+tbody td{font-weight:600}
+.detailgroup{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.breakdown summary{padding:15px 22px;color:var(--ink);font-size:14px;font-weight:600}
+.breakdown>div{padding:0 22px 16px}
+.breakdown .scroll,.breakdown h3{margin-top:16px}
+.breakdown ul,.notes ul{padding-left:19px;margin:8px 0}
+li{line-height:1.8;overflow-wrap:anywhere}
+.notes{padding:4px 8px}
+.notes h3{margin-bottom:0}
+.error{padding:24px}
+.error h2,.error svg{color:#bc4133}
+#results{width:100%;min-width:0;scroll-margin-top:12px}
+.mode-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.mode-title small{padding:3px 8px;background:#e1f1ee;color:var(--main);border-radius:5px}
+[hidden]{display:none!important}
+button:disabled:not(.model){cursor:default;opacity:.52}
+button:disabled:not(.model):hover{background:revert}
+.workspace>aside{overflow:hidden}
+.rightcol{display:grid;gap:17px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.goal{padding:19px 22px;container-type:inline-size}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}
+.choice{position:relative;display:flex;align-items:flex-start;gap:9px;cursor:pointer;
+  padding:13px 11px;border:1px solid var(--edge);border-radius:9px;min-width:0;transition:background .12s}
+.choice:hover{border-color:#91beb9}
+.choice:has(:checked){border-color:var(--teal);background:#effaf7;box-shadow:0 0 0 .4px var(--teal)}
+.choice input{width:15px;height:15px;flex:none;margin:4px 0 0;padding:0;accent-color:var(--main)}
+.choice b{display:block;font-size:14px;color:var(--ink)}
+.choice:has(:checked) b{color:#066a61}
+.choice small{display:block;font-size:12px;margin-top:3px}
+.goal-action{display:flex;align-items:center;gap:16px}
+.replay-setup{padding:12px 14px;margin:0 0 14px;background:#f4f8fb;border-radius:9px}
+.mode-fields{display:flex;align-items:end;gap:10px 16px;flex-wrap:wrap}
+.mode-fields>label{flex:1 1 172px;min-width:0}
+.mode-fields select{font-size:13px;padding-inline:6px;color:#075f56;font-weight:600;border-color:#84bfb6}
+.window-hint:not(:empty){margin-left:4px;color:#075f56;font-weight:600;font-variant-numeric:tabular-nums}
+.replay-setup .serial-only{color:#904511;font-weight:600}
+.replay-setup p{font-size:12px;line-height:1.55}
+.goal-action .primary{width:auto;min-width:125px}
+.goal-action p{margin:0 0 3px;font-size:12px}
+.goal-text{flex:1;min-width:0}
+.goal-text details[open]{margin-top:7px}
+.goal-text summary{font-size:12px}
+.goal-text .inputs{margin-top:8px;max-width:360px}
+.scan-scope{font-size:12px;color:#8d4a0e;margin:4px 0}
+.scan-scope button{display:inline;padding:0 3px;height:auto;color:var(--main);border:0;font-size:12px}
+.target{width:126px}
+.target input{font-weight:600}
+.inference .static-only{margin-top:0}
+#planner:has([name=analysis][value=static]:checked) .replay-only,
+#planner:has([name=hbm_enabled] option[value=false]:checked) .hbm-on,
+#planner:has([name=hbm_enabled] option[value=false]:checked):not(:has([name=scheduler] option[value=concurrent]:checked)) .hbm-capacity,
+#planner:has([name=scheduler] option[value=serial]:checked) .concurrent-only,
+#planner:has([name=scheduler] option[value=concurrent]:checked) .serial-only,
+#planner:has([name=hbm_enabled] option[value=true]:checked) .hbm-off,
+#planner:has([name=trace_source] option[value=synthetic]:checked) .dataset-only,
+#planner:not(:has([name=trace_source] option[value=synthetic]:checked)) .manual-load,
+#planner:not(:has([name=analysis][value=static]:checked)) .static-only,
+#planner:not(.prefix-warm) .prefix-only,
+.inference:has([name=hbm_source] option[value=budget]:checked) .by-blocks,
+.inference:has([name=hbm_source] option[value=blocks]:checked) .by-budget,
+.hybrid:not(:has([name=mode] option[value=bounded]:checked)) .bounded{display:none}
+.waiting{display:grid;place-items:center;text-align:center;padding:52px 20px 42px}
+.wait-icon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:#e2f5f0;color:var(--main);margin-bottom:15px}
+.wait-icon svg{width:29px;height:29px}
+.waiting h2{font-size:18px}
+.flow{margin:28px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:11px;color:#80a1aa}
+.flow span{padding:6px 12px;border-radius:6px;color:#375769;background:#f0f5f7;font-size:13px}
+#notice{padding:12px 16px;border-radius:9px;font-size:13px;color:#116c61;background:#e0f3ee}
+#notice.ready{margin-bottom:13px}
+#notice.invalid{background:#ffebe9;color:#9e3425}
+#notice.busy{display:flex;gap:12px;align-items:center;padding:24px 18px;background:white;border:1px solid var(--edge)}
+#notice.busy:before{content:"";width:16px;height:16px;border:2px solid #c4e6de;border-top-color:var(--main);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#notice.busy:before{animation:none}}
+@container(max-width:620px){
+ .choice{padding:10px 7px;gap:5px}
+ .choice b{font-size:13px}
+ .goal-action{flex-wrap:wrap;gap:9px}
+ .goal-action .primary{min-width:104px}
+ .goal-text{min-width:160px}
+ .target{width:108px}
+}
+@container(max-width:480px){
+ .choices{grid-template-columns:1fr;gap:6px;margin:10px 0}
+ .choice{align-items:center;gap:8px;padding:9px 12px}
+ .choice input{margin:0}
+ .choice small{margin-top:0}
+ .goal-action .primary{width:100%}
+ .goal .row{flex-wrap:wrap}
+}
+.rp-panel{min-width:0;container-type:inline-size}
+.rp-panel .rp-compare{background:#edf7f5;padding:9px 12px;border-radius:7px;color:#065d55;font-variant-numeric:tabular-nums}
+.rp-compare span{color:#456174}
+.rp-verdict{color:#355e5c;background:#eff8f6;padding:8px 12px;border-radius:7px}
+.replay-layout{font-size:12px;color:var(--muted);margin-top:8px}
+.replay-layout.invalid{color:#904511;font-weight:500}
+.replay-layout button{display:inline-flex;margin:3px 0 0 6px;height:auto;min-height:26px;border-color:#e5bf9c;color:#81410c;font-size:12px;white-space:normal}
+.dv-result .row{flex-wrap:wrap}
+.dv-result h2{font-size:18px;letter-spacing:-.2px}
+.dv-scenario{margin:5px 0 16px;font-size:13px}
+.dv-summary{display:grid;grid-template-columns:1.07fr 1fr 1fr;align-items:center;border:1px solid #d3e9e5;border-radius:10px;background:linear-gradient(105deg,#edf9f6,#f8fbfc 68%);padding:17px 0}
+.dv-summary>div{display:grid;align-content:center;padding:0 clamp(12px,2.7cqw,26px);gap:2px;min-width:0;overflow-wrap:anywhere}
+.dv-summary>div+div{border-left:1px solid #d7e5ea}
+.dv-summary span{font-size:13px;font-weight:600;color:#40576a}
+.dv-summary b{font-size:clamp(25px,4cqw,34px);line-height:1.32;font-weight:650;letter-spacing:-.7px}
+.dv-summary .big{color:#066d61;font-size:clamp(30px,4.6cqw,40px)}
+.dv-summary .dv-word{font-size:25px;line-height:1.7;color:#98480d}
+.dv-summary>div>small,.dv-targets small{font-size:12px;color:var(--muted)}
+.dv-result .rp-verdict{margin:11px 0 0;padding:0;background:transparent}
+.dv-alert h2{color:#974809}
+.dv-alert .rp-verdict{background:#fff5e5;color:#884509;padding:8px 12px}
+.dv-targets{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px}
+.dv-targets>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1 0 min(100%,470px);gap:7px}
+.dv-targets button,.dv-targets>div>div{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:2px 6px;border:1px solid #dbe6ea;border-radius:7px;padding:6px 5px;font-size:13px;height:auto;min-height:36px}
+.dv-targets span{font-size:12px;color:var(--muted);font-weight:500}
+.dv-targets button[aria-pressed=true]{background:#eaf8f5;color:#07594f;border-color:#6fb2ab}
+.dv-details summary{font-size:13px;color:var(--muted)}
+@container(max-width:580px){
+ .dv-summary{grid-template-columns:1fr 1fr;padding:12px 0}
+ .dv-summary>div:first-child{grid-column:1/-1;display:flex;gap:3px 10px;flex-wrap:wrap;align-items:baseline;padding-bottom:8px;border-bottom:1px solid #d7e5ea;margin-bottom:9px}
+ .dv-summary>div:first-child span{width:100%}
+ .dv-summary>div:nth-child(2){border-left:none}
+ .dv-targets{gap:6px}
+ .dv-targets>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dv-result h2{font-size:16px}
+}
+.card .rp-caution{color:#784505;background:#fff5de;padding:10px 12px;border-radius:7px}
+.rp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px 8px;margin:18px 0 12px}
+.rp-kpis div{display:grid;gap:1px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.rp-kpis b{font-size:23px;line-height:1.3;color:var(--ink)}
+.rp-kpis div:first-child:nth-last-child(2) b,.rp-kpis div:nth-child(2):not(:last-child) b{color:var(--main)}
+.rp-kpis div:last-child b{color:#a65e09}
+.rp-math{margin:14px 0 0;padding:0;list-style:none;counter-reset:step}
+.rp-math li{display:grid;grid-template-columns:23px 118px minmax(0,1fr);align-items:start;gap:4px 12px;counter-increment:step;padding:10px 0}
+.rp-math li+li{border-top:1px solid #e9eff3}
+.rp-math li:before{content:counter(step);text-align:center;line-height:23px;font-size:12px;font-weight:600;background:#e4f6f1;color:#086c60;border-radius:50%}
+.rp-math li b{color:var(--ink)}
+.rp-math li:last-child{padding-bottom:0}
+.rp-kpis small,.rp-legend,.rp-ends,.rp-caption{font-size:12px;color:var(--muted)}
+.rp-legend{display:flex;gap:7px 15px;align-items:center;flex-wrap:wrap;margin:16px 0 11px}
+.rp-examples{padding:12px 16px;background:#f3f8fa;color:#546776;font-size:12px;border-bottom:1px solid #e4ebf0}
+.rp-examples div{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:8px;margin-top:8px}
+.rp-examples div a{font-size:12px;font-weight:600;color:#096c64}
+.rp-legend span{display:flex;align-items:center;gap:6px}
+.rp-legend span:before{content:"";display:block;background:var(--series);width:10px;height:10px;border-radius:3px}
+.rp-legend small{font-size:12px;margin-left:-9px}
+.rp-legend b{margin-left:auto;color:var(--ink)}
+.rp-teal{--series:#0e9485}
+.rp-purple{--series:#6a75ca}
+.rp-computed{--series:#dce6ed}
+.rp-plot{height:157px;position:relative;font-size:11px;color:var(--muted);margin:25px 19px 28px 42px}
+.rp-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.rp-plot path{fill:none;vector-effect:non-scaling-stroke;stroke:var(--series)}
+.rp-plot circle{fill:var(--series);stroke:white;stroke-width:1.5px}
+.rp-plot rect:hover{fill:#14283b0b}
+.rp-line{stroke-width:2.5px;stroke-linejoin:round}
+.rp-grid{--series:#e3ebf0}
+.rp-mark{--series:#173444;stroke-dasharray:3 3}
+.rp-target{stroke-dasharray:7 4;stroke-width:1.5px}
+.rp-limit{--series:#b3690a;stroke-dasharray:3 5;stroke-width:2px}
+.rp-legend .rp-limit:before{width:19px;height:0;border-radius:0;border-top:2px dashed var(--series);background:none}
+.rp-x span,.rp-y span{position:absolute}
+.rp-x span{top:104%;transform:translateX(-50%)}
+.rp-y span{right:calc(100% + 9px);transform:translateY(-50%)}
+.rp-caption{text-align:center}
+.rp-audit{margin-top:14px;border-top:1px solid #e4ebf0;padding-top:12px}
+.rp-audit summary{font-weight:600}
+.rp-panel .scroll{max-height:328px;margin-top:12px}
+.rp-panel td,.rp-panel th{font-size:12px;padding:8px 10px}
+.rp-panel thead{position:sticky;top:0;z-index:1}
+.rp-panel th{position:sticky;left:0;background:#f6f9fb}
+.rp-selected th,.rp-selected td{background:#e4f6f1;color:#086c60}
+.rp-bars{display:flex;height:78px;border-radius:5px;overflow:hidden}
+.rp-bars span{background:#dce6ed;display:flex;flex-direction:column-reverse;flex:1;box-shadow:inset 1px 0 #ffffff55}
+.rp-bars span:hover{filter:brightness(.83)}
+.rp-bars i{background:var(--indigo)}
+.rp-bars b{background:var(--teal)}
+.rp-ends{margin:5px 0 16px}
+@container(max-width:520px){
+ .rp-kpis{grid-template-columns:1fr 1fr}
+ .rp-kpis b{font-size:20px}
+ .rp-math li{grid-template-columns:23px minmax(0,1fr);column-gap:8px}
+ .rp-math li span{grid-column:2}
+ .rp-panel .row{flex-wrap:wrap}
+ .rp-x span:nth-child(2):not(:last-child),.rp-x span:nth-child(4):not(:last-child){display:none}
+}
+@media(max-width:1120px){
+ .workspace{grid-template-columns:277px minmax(0,1fr);gap:13px}
+ .card,.block{padding:17px 15px}
+ .cards{gap:12px}
+ .row{flex-wrap:wrap}
+ .badge{font-size:11px}
+ .section,.group,.actions{padding:14px}
+ .big{font-size:36px}
+}
+@media(max-width:940px){
+ .workspace{grid-template-columns:260px minmax(0,1fr)}
+ .model,.group select{font-size:12px}
+ .inputs{column-gap:8px}
+ .cards{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+ .workspace{display:flex;flex-direction:column}
+ .results,aside{width:100%}
+ .head{margin:18px 0}
+ .offline{font-size:11px}
+ .tools{margin-top:6px}
+ h1{font-size:24px}
+ .tools{flex-wrap:wrap}
+ .tools button{padding:0 9px}
+ .rightcol{display:contents}
+ .goal{order:-1;width:100%;padding:15px}
+ .output{width:100%}
+ .mode-title{gap:8px}
+ .flow{gap:4px}
+ .flow span{padding:6px;font-size:12px}
+}
+@media print{
+ header,.tools,aside{display:none}
+ .workspace{display:block}
+ .wrap{width:100%}
+ .panel,.derivation,tr{break-inside:avoid;box-shadow:none}
+ body{background:#fff;print-color-adjust:exact}
+ .run-tabs{display:none}
+ .rp-panel .scroll{max-height:none}
+}
+
+.sc-panel {--loss:#b85924; --sc-faint:#f5f8fa; min-width:0}
+.sc-panel button {height:32px; font-size:12px; padding:0 10px}
+.sc-panel button:focus-visible {outline:2px solid var(--main); outline-offset:2px}
+.sc-toolbar,.sc-selector,.sc-phases,.sc-head,.sc-step {display:flex; align-items:center; gap:6px}
+.sc-toolbar,.sc-head {justify-content:space-between; flex-wrap:wrap; margin:14px 0 12px; gap:8px}
+.sc-head {margin:18px 0 10px}
+.sc-head h3 {margin:0}
+.sc-head button {color:var(--main); height:28px}
+.sc-phases {background:var(--surface); padding:3px; border-radius:8px; gap:1px}
+.sc-phases button {color:var(--muted); border:1px solid transparent; background:none; height:28px}
+.sc-phases button[aria-pressed=true] {color:var(--main); background:white; border-color:var(--edge); box-shadow:0 1px 1px #13283b08}
+.sc-selector {min-width:0; flex:1; max-width:330px}
+.sc-selector select {margin:0; font-size:13px; height:34px; min-width:0; padding:0 6px; text-overflow:ellipsis}
+.sc-selector button,.sc-step button {font-size:19px; padding:0; width:31px; flex:none; line-height:1}
+.sc-result {background:#edf8f5; color:#125a53; border-radius:8px; padding:10px 13px; font-size:13px}
+.sc-result p {margin-top:3px; font-size:12px; color:#405c67}
+.sc-panel .sc-warning {color:#8b420c; background:#fff5e4}
+.sc-stages {display:flex; align-items:stretch; gap:12px; margin-top:14px}
+.sc-stages button {display:block; position:relative; flex:1; padding:7px 3px; height:auto; min-width:0; white-space:normal; color:var(--muted); font-weight:400}
+.sc-stages button b {display:block; color:var(--ink); font-size:15px; font-weight:650; overflow-wrap:anywhere}
+.sc-stages .sc-warning b {color:inherit}
+.sc-stages button[aria-pressed=true] {border-color:var(--teal); background:#edfaf6; color:var(--main)}
+.sc-stages button.sc-warning[aria-pressed=true] {border-color:var(--loss); background:#ffedce; color:#8b420c}
+.sc-stages button+button:before {position:absolute; inset:auto auto 50% -13px; width:12px; height:1px; background:var(--edge); content:""}
+.sc-graph .rp-legend {margin:10px 0 16px}
+.sc-graph .sc-high {--series:#ab6011}
+.sc-graph .sc-low {--series:#728ba3}
+.sc-graph .sc-loss {--series:var(--loss)}
+.sc-graph .rp-legend .sc-high:before,.sc-graph .rp-legend .sc-low:before {width:17px; border-top:2px dashed var(--series); height:0; background:none}
+.sc-plot,.sc-axis {margin-right:5px; margin-left:90px; font-size:11px; color:var(--muted)}
+.sc-plot {position:relative; height:124px; background:linear-gradient(#f6f9fb 0%,#fff 100%); border-block:1px solid #e5edf1}
+.sc-plot svg {width:100%; height:100%; display:block; overflow:visible}
+.sc-plot path {fill:none; stroke:var(--series); stroke-width:1.3; stroke-dasharray:4 3; vector-effect:non-scaling-stroke}
+.sc-plot .sc-line {stroke:var(--teal); stroke-width:1.8; stroke-linejoin:round; stroke-dasharray:none}
+.sc-plot .sc-area {fill:#0e94851a; stroke:none}
+.sc-plot .sc-loss {stroke-dasharray:none; stroke-width:3}
+.sc-plot span {position:absolute; right:calc(100% + 10px); white-space:nowrap}
+.sc-top {top:-7px}
+.sc-bottom {bottom:-7px}
+.sc-axis {position:relative; height:17px; margin-top:8px; margin-bottom:10px}
+.sc-axis span {position:absolute; transform:translateX(-50%)}
+.sc-axis span:first-child:not(:last-child) {transform:none}
+.sc-axis span:last-child:not(:first-child) {transform:translateX(-100%)}
+.sc-plot input::-webkit-slider-thumb {-webkit-appearance:none; width:1px; height:24px}
+.sc-cursor {position:absolute; pointer-events:none; top:0; bottom:0; width:1px; background:var(--ink)}
+.sc-cursor i {display:block; position:absolute; bottom:-4px; left:-4px; height:10px; width:10px; border:1px solid white; border-radius:50%; background:var(--ink)}
+.sc-plot input {appearance:none; position:absolute; inset:0; height:100%; margin:0; border:none; border-radius:0; padding:0; background:transparent; cursor:ew-resize; opacity:0}
+.sc-plot:has(input:focus-visible) {outline:2px solid var(--main); outline-offset:4px}
+.sc-stat {display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center; gap:10px; border-radius:8px; background:var(--sc-faint); padding:11px 13px; color:var(--muted); font-size:12px}
+.sc-stat>div {text-align:center}
+.sc-step {justify-content:space-between; gap:2px}
+.sc-step button {width:26px; height:28px}
+.sc-stat b {display:block; color:var(--ink); font-size:14px; overflow-wrap:anywhere}
+.sc-step b {min-width:55px}
+.sc-dispatch,.sc-io {display:grid; color:var(--muted); gap:7px 14px; font-size:12px}
+.sc-dispatch {grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; padding:12px 13px}
+.sc-dispatch b {display:block; color:var(--ink); font-size:13px; overflow-wrap:anywhere; margin-top:2px}
+.sc-dispatch [data-sc-scheduled] {color:var(--main); max-height:88px; overflow:auto}
+.sc-io {grid-template-columns:repeat(4,minmax(0,1fr)); padding:10px 13px; border-block:1px solid var(--edge)}
+.sc-io span {display:flex; flex-wrap:wrap; gap:0 6px; justify-content:space-between}
+.sc-io span+span {border-left:1px solid var(--edge); padding-left:14px}
+.sc-io b {color:var(--ink); overflow-wrap:anywhere}
+.sc-graph p {font-size:12px}
+.sc-graph [data-sc-groups] {color:#8b420c}
+.sc-evictions p {font-size:12px}
+.sc-evictions b {color:var(--ink)}
+.sc-evictions .scroll {position:relative}
+.sc-evictions table {font-variant-numeric:tabular-nums}
+.sc-evictions th,.sc-evictions td {padding:7px}
+.sc-evictions th+th {position:static; text-align:right; font-weight:500}
+.sc-evictions button {border:0; padding:0 3px; height:21px; color:var(--main); background:none; text-decoration:underline; text-underline-offset:3px}
+.sc-evictions tr:not(.rp-selected):hover td {background:var(--sc-faint)}
+.sc-evictions .rp-selected button {font-weight:700}
+@container (max-width:630px) {
+ .sc-io {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sc-io span:nth-child(odd) {border-left:none; padding-left:0}
+ .sc-stat {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sc-stat .sc-step {grid-column:1/-1}
+ .sc-selector {flex:1 1 230px}
+ .sc-stages {gap:6px}
+ .sc-stages button+button:before {left:-7px; width:6px}
+}
+@container (max-width:430px) {
+ .sc-dispatch {grid-template-columns:1fr 1fr}
+ .sc-dispatch>div:nth-child(2) {grid-column:1/-1; grid-row:2}
+ .sc-stages {display:grid; grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sc-stages:has(button:nth-child(5)) {grid-template-columns:repeat(6,minmax(0,1fr))}
+ .sc-stages:has(button:nth-child(5)) button {grid-column:span 2}
+ .sc-stages:has(button:nth-child(5)) button:nth-last-child(-n+2) {grid-column:span 3}
+ .sc-stages button+button:before {display:none}
+ .sc-selector {max-width:100%}
+ .sc-plot,.sc-axis {margin-left:78px}
+ .sc-stat {grid-template-columns:1fr 1fr}
+ .sc-stat>div:not(.sc-step) {text-align:left}
+}
+@container (max-width:286px) {
+ .sc-stages {grid-template-columns:1fr 1fr}
+}
+</style></head><body>
+    <header><div class="wrap row"><div class="brand"><span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>KV Pool
+      <span class="version">V1.3</span></div><span class="offline"><i></i>本地计算　·　纯 DRAM</span></div></header>
+    <main class="wrap"><div class="row head"><div><div class="mode-title"><h1>DRAM 容量规划</h1><small>顺序回放</small></div>
+    <p>DeepSeek-V3.2 · KV BF16 / FP16 · 目录估算 · 未实测</p></div></div><div class="snapshot"><div id="results"><div class="results"><article class="card panel rp-panel">
+      <div class="dv-result">
+      <div class="row"><h2>外池目标可达</h2><span class="index">MemCache · 单实例 DRAM 估算 · 逐档扫描 · 步长 1 GiB</span></div>
+      <p class="dv-scenario">DeepSeek-V3.2 · 32 组前缀 · 不预热 · 串行回放 · 先查 HBM · 块长 128 · 预算 4,096 token</p>
+      <div class="dv-summary">
+        <div><span>扫描内最小达标 DRAM 总量</span><b class="big">406 <small>GiB</small></b><small>比当前多 278 GiB</small></div>
+        <div><span>达标档外池命中率</span><b>65.35%</b><small>外池复用 / 本地未中</small></div>
+        <div><span>当前 128 GiB</span><b>0.00%</b><small>当前档未达标</small></div>
+      </div>
+
+    </div>
+      <details class="rp-audit dv-details"><summary>查看回放明细 · 406 GiB · 请求、净量与读写</summary>
+      <p class="keycount"><b>AISBench 合成请求 · 目标重复率 90.00% · 32 组前缀</b><br>128 条请求 · 每条 131,072 token · 总输入 16,777,216 token · 128 token / 块</p>
+      <div class="row meta"><span>整批总净量 · 完整块逐键去重、对齐</span><strong title="468,945,731,584 B">436.740 GiB</strong></div>
+
+      <div class="rp-kpis"><div><span>HBM 命中率</span><b>0.00%</b><small>本地 / 计分输入</small></div><div><span>外池命中率</span><b>65.35%</b><small>外池 / 本地未中</small></div><div><span>综合复用率</span><b>65.35%</b><small>两级复用 / 计分输入</small></div><div><span>理论最高命中率</span><b>67.46%</b><small>外池容量无限 · 同一计分区间</small></div></div>
+      <p>DeepSeek-V3.2 · KV BF16 / FP16 · 目录估算 · 未实测 · 原始并发 32，按输入顺序逐条回放，不预热，全部计分。</p>
+      <p>输入 16,777,216 token，HBM 复用 0，外池额外复用 10,963,584（占输入
+        65.35%），需计算 5,813,632。</p>
+      <p>计分期间外池读取 85,653 键，写入 45,419 键，驱逐 11,910 键，
+        写入失败 0 次，全程峰值占用 366.011 GiB。</p>
+      </details></article><section class="panel block rp-panel">
+      <div class="row"><h2>容量与命中率</h2><span class="index">13 档 · 步长 1 GiB</span></div>
+      <div class="rp-legend"><span class="rp-teal">外池命中率</span><span class="rp-purple">HBM 命中率</span><span class="rp-limit">理论最高命中率 67.46%</span><b>最小达标 406 GiB</b></div>
+        <div class="rp-plot">
+          <div class="rp-y"><span style="top:0%">100%</span><span style="top:25%">75%</span><span style="top:50%">50%</span><span style="top:75%">25%</span><span style="top:100%">0%</span></div>
+          <svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="容量与命中率，数值见下方明细">
+            <path d="M0 0H1000" class="rp-grid"/><path d="M0 40H1000" class="rp-grid"/><path d="M0 80H1000" class="rp-grid"/><path d="M0 120H1000" class="rp-grid"/><path d="M0 160H1000" class="rp-grid"/><path d="M0.000 61.0645 L83.333 61.0645 L166.667 59.9402 L250.000 58.8159 L333.333 58.8159 L416.667 58.8159 L500.000 58.8159 L583.333 58.8159 L666.667 58.8159 L750.000 55.4431 L833.333 55.4431 L916.667 55.4431 L1000.000 55.4431" class="rp-teal rp-line"/><path d="M0.000 160.0000 L83.333 160.0000 L166.667 160.0000 L250.000 160.0000 L333.333 160.0000 L416.667 160.0000 L500.000 160.0000 L583.333 160.0000 L666.667 160.0000 L750.000 160.0000 L833.333 160.0000 L916.667 160.0000 L1000.000 160.0000" class="rp-purple rp-line"/><path class="rp-limit" d="M0 52.0703H1000"/><circle class="rp-teal" cx="0.000" cy="61.0645" r="4"/><circle class="rp-purple" cx="0.000" cy="160.0000" r="4"/><rect x="0.000" width="41.667" height="160" fill="transparent"><title>397 GiB · 外池命中率 61.83% · HBM 命中率 0.00% · 驱逐 15,524 键</title></rect><circle class="rp-teal" cx="83.333" cy="61.0645" r="4"/><circle class="rp-purple" cx="83.333" cy="160.0000" r="4"/><rect x="41.667" width="83.333" height="160" fill="transparent"><title>398 GiB · 外池命中率 61.83% · HBM 命中率 0.00% · 驱逐 15,564 键</title></rect><circle class="rp-teal" cx="166.667" cy="59.9402" r="4"/><circle class="rp-purple" cx="166.667" cy="160.0000" r="4"/><rect x="125.000" width="83.333" height="160" fill="transparent"><title>399 GiB · 外池命中率 62.54% · HBM 命中率 0.00% · 驱逐 15,612 键</title></rect><circle class="rp-teal" cx="250.000" cy="58.8159" r="4"/><circle class="rp-purple" cx="250.000" cy="160.0000" r="4"/><rect x="208.333" width="83.333" height="160" fill="transparent"><title>400 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,733 键</title></rect><circle class="rp-teal" cx="333.333" cy="58.8159" r="4"/><circle class="rp-purple" cx="333.333" cy="160.0000" r="4"/><rect x="291.667" width="83.333" height="160" fill="transparent"><title>401 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,766 键</title></rect><circle class="rp-teal" cx="416.667" cy="58.8159" r="4"/><circle class="rp-purple" cx="416.667" cy="160.0000" r="4"/><rect x="375.000" width="83.333" height="160" fill="transparent"><title>402 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,790 键</title></rect><circle class="rp-teal" cx="500.000" cy="58.8159" r="4"/><circle class="rp-purple" cx="500.000" cy="160.0000" r="4"/><rect x="458.333" width="83.333" height="160" fill="transparent"><title>403 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,814 键</title></rect><circle class="rp-teal" cx="583.333" cy="58.8159" r="4"/><circle class="rp-purple" cx="583.333" cy="160.0000" r="4"/><rect x="541.667" width="83.333" height="160" fill="transparent"><title>404 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,847 键</title></rect><circle class="rp-teal" cx="666.667" cy="58.8159" r="4"/><circle class="rp-purple" cx="666.667" cy="160.0000" r="4"/><rect x="625.000" width="83.333" height="160" fill="transparent"><title>405 GiB · 外池命中率 63.24% · HBM 命中率 0.00% · 驱逐 11,880 键</title></rect><path d="M750.000 0V160" class="rp-mark"/><circle class="rp-teal" cx="750.000" cy="55.4431" r="4"/><circle class="rp-purple" cx="750.000" cy="160.0000" r="4"/><rect x="708.333" width="83.333" height="160" fill="transparent"><title>406 GiB · 外池命中率 65.35% · HBM 命中率 0.00% · 驱逐 11,910 键</title></rect><circle class="rp-teal" cx="833.333" cy="55.4431" r="4"/><circle class="rp-purple" cx="833.333" cy="160.0000" r="4"/><rect x="791.667" width="83.333" height="160" fill="transparent"><title>407 GiB · 外池命中率 65.35% · HBM 命中率 0.00% · 驱逐 11,937 键</title></rect><circle class="rp-teal" cx="916.667" cy="55.4431" r="4"/><circle class="rp-purple" cx="916.667" cy="160.0000" r="4"/><rect x="875.000" width="83.333" height="160" fill="transparent"><title>408 GiB · 外池命中率 65.35% · HBM 命中率 0.00% · 驱逐 11,973 键</title></rect><circle class="rp-teal" cx="1000.000" cy="55.4431" r="4"/><circle class="rp-purple" cx="1000.000" cy="160.0000" r="4"/><rect x="958.333" width="41.667" height="160" fill="transparent"><title>409 GiB · 外池命中率 65.35% · HBM 命中率 0.00% · 驱逐 11,985 键</title></rect>
+          </svg>
+          <div class="rp-x"><span style="left:0.000%">397</span><span style="left:25.000%">400</span><span style="left:50.000%">403</span><span style="left:75.000%">406</span><span style="left:100.000%">409</span></div>
+        </div>
+        <div class="rp-caption">外池 DRAM 总量（GiB）</div><p>无限容量时外池命中 <b>11,317,248 token</b>。 已测可用档中，<b>397 GiB</b> 首次出现外池命中。 低一档 405 GiB，外池命中率 63.24%，外池复用量变化 -353,664 token。 高一档 407 GiB，外池命中率 65.35%，外池复用量变化 +0 token。</p><details class="rp-audit"><summary>逐档明细 · 命中变化、驱逐和写入失败</summary>
+      <div class="scroll"><table><thead><tr><th>外池容量</th><td>结果</td><td>HBM 命中</td>
+      <td>外池命中</td><td>综合复用</td><td>外池 token</td><td>较前档增加</td>
+      <td>读键</td><td>写键</td><td>驱逐</td><td>写失败</td><td>峰值 GiB</td></tr></thead>
+      <tbody><tr class=""><th>无限容量</th>
+          <td>参照</td><td>0.00%</td><td>67.46%</td>
+          <td>67.46%</td>
+          <td>11,317,248</td><td>—</td>
+          <td>88,416</td><td>42,656</td><td>0</td>
+          <td>0</td><td>436.740</td></tr><tr class=""><th>当前 128 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>—</td>
+          <td>0</td><td>131,072</td><td>120,491</td>
+          <td>0</td><td>115.850</td></tr><tr class=""><th>397 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>61.83%</td>
+          <td>61.83%</td>
+          <td>10,374,144</td><td>—</td>
+          <td>81,048</td><td>49,116</td><td>15,524</td>
+          <td>0</td><td>357.646</td></tr><tr class=""><th>398 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>61.83%</td>
+          <td>61.83%</td>
+          <td>10,374,144</td><td>+0</td>
+          <td>81,048</td><td>48,744</td><td>15,564</td>
+          <td>0</td><td>358.629</td></tr><tr class=""><th>399 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>62.54%</td>
+          <td>62.54%</td>
+          <td>10,492,032</td><td>+117,888</td>
+          <td>81,969</td><td>47,870</td><td>15,612</td>
+          <td>0</td><td>359.684</td></tr><tr class=""><th>400 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+117,888</td>
+          <td>82,890</td><td>46,664</td><td>11,733</td>
+          <td>0</td><td>360.411</td></tr><tr class=""><th>401 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+0</td>
+          <td>82,890</td><td>46,388</td><td>11,766</td>
+          <td>0</td><td>361.465</td></tr><tr class=""><th>402 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+0</td>
+          <td>82,890</td><td>46,103</td><td>11,790</td>
+          <td>0</td><td>362.192</td></tr><tr class=""><th>403 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+0</td>
+          <td>82,890</td><td>46,127</td><td>11,814</td>
+          <td>0</td><td>362.919</td></tr><tr class=""><th>404 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+0</td>
+          <td>82,890</td><td>45,851</td><td>11,847</td>
+          <td>0</td><td>363.974</td></tr><tr class=""><th>405 GiB</th>
+          <td>未达标</td><td>0.00%</td><td>63.24%</td>
+          <td>63.24%</td>
+          <td>10,609,920</td><td>+0</td>
+          <td>82,890</td><td>45,575</td><td>11,880</td>
+          <td>0</td><td>364.957</td></tr><tr class="rp-selected"><th>406 GiB</th>
+          <td>达标</td><td>0.00%</td><td>65.35%</td>
+          <td>65.35%</td>
+          <td>10,963,584</td><td>+353,664</td>
+          <td>85,653</td><td>45,419</td><td>11,910</td>
+          <td>0</td><td>366.011</td></tr><tr class=""><th>407 GiB</th>
+          <td>达标</td><td>0.00%</td><td>65.35%</td>
+          <td>65.35%</td>
+          <td>10,963,584</td><td>+0</td>
+          <td>85,653</td><td>45,323</td><td>11,937</td>
+          <td>0</td><td>366.738</td></tr><tr class=""><th>408 GiB</th>
+          <td>达标</td><td>0.00%</td><td>65.35%</td>
+          <td>65.35%</td>
+          <td>10,963,584</td><td>+0</td>
+          <td>85,653</td><td>45,050</td><td>11,973</td>
+          <td>0</td><td>367.793</td></tr><tr class=""><th>409 GiB</th>
+          <td>达标</td><td>0.00%</td><td>65.35%</td>
+          <td>65.35%</td>
+          <td>10,963,584</td><td>+0</td>
+          <td>85,653</td><td>45,062</td><td>11,985</td>
+          <td>0</td><td>368.192</td></tr></tbody></table></div>
+      <p>读写与驱逐只统计计分请求，峰值覆盖全程。破折号表示该值不适用。命中率按 token 统计，读写和驱逐按键计数。</p>
+    </details>
+    </section><section class="panel block rp-panel">
+      <div class="row"><h2>理论最高命中率怎么算</h2><span class="index">外池 · 按 token 计</span></div>
+      <p>按相同的请求顺序、预热方式和保存策略，将外池容量设为无限后再回放一次。本地预算保持不变。</p><ol class="rp-math"><li><b>共享前缀</b><span>131,072 × 90% 向下取整得 117,964 token，含 921 个完整块，每块 128 token。</span></li><li><b>外池命中</b><span>每组首条冷起，128 − 32 = 96 条命中。96 条 × 921 块 × 128 token = 11,317,248 token。</span></li><li><b>计分输入</b><span>128 × 131,072 = 16,777,216 token。扣除 HBM 命中 0，剩余 16,777,216 token。</span></li><li><b>理论最高命中率</b><span>11,317,248 ÷ 16,777,216 = 67.46%。</span></li></ol>
+    </section><section class="panel block rp-panel">
+      <div class="row"><h2>逐请求复用</h2><span class="index">406 GiB · 按输入 token</span></div>
+      <div class="rp-legend">
+        <span class="rp-purple">HBM 命中</span><span class="rp-teal">外池补足</span><span class="rp-computed">需计算</span><small>每列最多 1 条请求</small>
+      </div><div class="rp-bars" role="img" aria-label="按请求顺序显示各来源 token 占比"><span title="R1 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R2 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R3 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R4 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R5 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R6 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R7 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R8 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R9 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R10 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R11 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R12 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R13 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R14 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R15 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R16 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R17 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R18 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R19 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R20 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R21 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R22 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R23 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R24 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R25 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R26 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R27 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R28 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R29 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R30 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R31 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R32 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R33 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R34 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R35 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R36 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R37 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R38 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R39 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R40 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R41 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R42 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R43 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R44 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R45 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R46 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R47 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R48 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R49 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R50 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R51 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R52 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R53 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R54 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R55 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R56 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R57 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R58 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R59 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R60 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R61 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R62 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R63 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R64 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R65 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R66 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R67 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R68 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R69 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R70 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R71 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R72 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R73 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R74 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R75 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R76 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R77 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R78 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R79 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R80 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R81 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R82 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R83 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R84 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R85 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R86 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R87 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R88 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R89 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R90 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R91 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R92 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R93 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R94 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R95 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R96 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R97 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R98 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R99 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R100 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R101 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R102 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R103 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R104 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R105 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R106 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R107 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R108 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R109 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R110 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R111 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R112 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R113 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R114 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R115 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R116 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R117 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R118 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R119 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R120 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R121 · HBM 0 · 外池 0 · 计算 131,072"><i style="height:0.0000%"></i><b style="height:0.0000%"></b></span><span title="R122 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R123 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R124 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R125 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R126 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R127 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span><span title="R128 · HBM 0 · 外池 117,888 · 计算 13,184"><i style="height:0.0000%"></i><b style="height:89.9414%"></b></span></div>
+      <div class="row rp-ends"><span>R1</span><span>请求顺序 →</span><span>R128</span></div>
+      <h3>同组前 3 条</h3><div class="scroll"><table><thead><tr><th>请求</th><td>结果</td><td>HBM</td>
+      <td>外池</td><td>计算</td></tr></thead>
+      <tbody><tr><th>R1 · 组 1</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td></tr><tr><th>R33 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td></tr><tr><th>R65 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td></tr></tbody></table></div>
+      <p>按 HBM、外池、计算三部分拆解每条输入，同一 token 只计一次。</p>
+      <details class="rp-audit"><summary>请求明细 · 读写、驱逐和池内占用</summary>
+        <div class="scroll"><table><thead><tr><th>请求</th><td>结果</td><td>HBM</td>
+      <td>外池</td><td>计算</td><td>读键</td><td>写键</td><td>驱逐</td><td>写失败</td><td>占用 GiB</td></tr></thead>
+      <tbody><tr><th>R1 · 组 1</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>10.484</td></tr><tr><th>R2 · 组 2</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>20.969</td></tr><tr><th>R3 · 组 3</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>31.453</td></tr><tr><th>R4 · 组 4</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>41.938</td></tr><tr><th>R5 · 组 5</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>52.422</td></tr><tr><th>R6 · 组 6</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>62.906</td></tr><tr><th>R7 · 组 7</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>73.391</td></tr><tr><th>R8 · 组 8</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>83.875</td></tr><tr><th>R9 · 组 9</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>94.359</td></tr><tr><th>R10 · 组 10</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>104.844</td></tr><tr><th>R11 · 组 11</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>115.328</td></tr><tr><th>R12 · 组 12</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>125.812</td></tr><tr><th>R13 · 组 13</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>136.297</td></tr><tr><th>R14 · 组 14</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>146.781</td></tr><tr><th>R15 · 组 15</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>157.266</td></tr><tr><th>R16 · 组 16</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>167.750</td></tr><tr><th>R17 · 组 17</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>178.234</td></tr><tr><th>R18 · 组 18</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>188.719</td></tr><tr><th>R19 · 组 19</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>199.203</td></tr><tr><th>R20 · 组 20</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>209.688</td></tr><tr><th>R21 · 组 21</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>220.172</td></tr><tr><th>R22 · 组 22</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>230.656</td></tr><tr><th>R23 · 组 23</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>241.141</td></tr><tr><th>R24 · 组 24</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>251.625</td></tr><tr><th>R25 · 组 25</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>262.109</td></tr><tr><th>R26 · 组 26</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>272.594</td></tr><tr><th>R27 · 组 27</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>283.078</td></tr><tr><th>R28 · 组 28</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>293.562</td></tr><tr><th>R29 · 组 29</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>304.047</td></tr><tr><th>R30 · 组 30</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>314.531</td></tr><tr><th>R31 · 组 31</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>325.016</td></tr><tr><th>R32 · 组 32</th><td>首次访问</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>335.500</td></tr><tr><th>R33 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>336.555</td></tr><tr><th>R34 · 组 2</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>337.609</td></tr><tr><th>R35 · 组 3</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>338.664</td></tr><tr><th>R36 · 组 4</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>339.718</td></tr><tr><th>R37 · 组 5</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>340.773</td></tr><tr><th>R38 · 组 6</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>341.827</td></tr><tr><th>R39 · 组 7</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>342.882</td></tr><tr><th>R40 · 组 8</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>343.937</td></tr><tr><th>R41 · 组 9</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>344.991</td></tr><tr><th>R42 · 组 10</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>346.046</td></tr><tr><th>R43 · 组 11</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>347.100</td></tr><tr><th>R44 · 组 12</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>348.155</td></tr><tr><th>R45 · 组 13</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>349.210</td></tr><tr><th>R46 · 组 14</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>350.264</td></tr><tr><th>R47 · 组 15</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>351.319</td></tr><tr><th>R48 · 组 16</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>352.373</td></tr><tr><th>R49 · 组 17</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>353.428</td></tr><tr><th>R50 · 组 18</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>354.482</td></tr><tr><th>R51 · 组 19</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>355.537</td></tr><tr><th>R52 · 组 20</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>356.592</td></tr><tr><th>R53 · 组 21</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>357.646</td></tr><tr><th>R54 · 组 22</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>358.701</td></tr><tr><th>R55 · 组 23</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>359.755</td></tr><tr><th>R56 · 组 24</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>360.810</td></tr><tr><th>R57 · 组 25</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>361.865</td></tr><tr><th>R58 · 组 26</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>362.919</td></tr><tr><th>R59 · 组 27</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>363.974</td></tr><tr><th>R60 · 组 28</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>365.028</td></tr><tr><th>R61 · 组 29</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>3,972</td><td>0</td><td>325.415</td></tr><tr><th>R62 · 组 30</th><td>所需键已驱逐</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>335.899</td></tr><tr><th>R63 · 组 31</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>336.954</td></tr><tr><th>R64 · 组 32</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>338.008</td></tr><tr><th>R65 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>339.063</td></tr><tr><th>R66 · 组 2</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>340.118</td></tr><tr><th>R67 · 组 3</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>341.172</td></tr><tr><th>R68 · 组 4</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>342.227</td></tr><tr><th>R69 · 组 5</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>343.281</td></tr><tr><th>R70 · 组 6</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>344.336</td></tr><tr><th>R71 · 组 7</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>345.391</td></tr><tr><th>R72 · 组 8</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>346.445</td></tr><tr><th>R73 · 组 9</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>347.500</td></tr><tr><th>R74 · 组 10</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>348.554</td></tr><tr><th>R75 · 组 11</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>349.609</td></tr><tr><th>R76 · 组 12</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>350.663</td></tr><tr><th>R77 · 组 13</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>351.718</td></tr><tr><th>R78 · 组 14</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>352.773</td></tr><tr><th>R79 · 组 15</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>353.827</td></tr><tr><th>R80 · 组 16</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>354.882</td></tr><tr><th>R81 · 组 17</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>355.936</td></tr><tr><th>R82 · 组 18</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>356.991</td></tr><tr><th>R83 · 组 19</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>358.046</td></tr><tr><th>R84 · 组 20</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>359.100</td></tr><tr><th>R85 · 组 21</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>360.155</td></tr><tr><th>R86 · 组 22</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>361.209</td></tr><tr><th>R87 · 组 23</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>362.264</td></tr><tr><th>R88 · 组 24</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>363.318</td></tr><tr><th>R89 · 组 25</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>364.373</td></tr><tr><th>R90 · 组 26</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>365.428</td></tr><tr><th>R91 · 组 27</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>3,969</td><td>0</td><td>325.845</td></tr><tr><th>R92 · 组 28</th><td>所需键已驱逐</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>336.329</td></tr><tr><th>R93 · 组 29</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>337.384</td></tr><tr><th>R94 · 组 30</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>338.438</td></tr><tr><th>R95 · 组 31</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>339.493</td></tr><tr><th>R96 · 组 32</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>340.548</td></tr><tr><th>R97 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>341.602</td></tr><tr><th>R98 · 组 2</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>342.657</td></tr><tr><th>R99 · 组 3</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>343.711</td></tr><tr><th>R100 · 组 4</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>344.766</td></tr><tr><th>R101 · 组 5</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>345.821</td></tr><tr><th>R102 · 组 6</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>346.875</td></tr><tr><th>R103 · 组 7</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>347.930</td></tr><tr><th>R104 · 组 8</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>348.984</td></tr><tr><th>R105 · 组 9</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>350.039</td></tr><tr><th>R106 · 组 10</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>351.093</td></tr><tr><th>R107 · 组 11</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>352.148</td></tr><tr><th>R108 · 组 12</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>353.203</td></tr><tr><th>R109 · 组 13</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>354.257</td></tr><tr><th>R110 · 组 14</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>355.312</td></tr><tr><th>R111 · 组 15</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>356.366</td></tr><tr><th>R112 · 组 16</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>357.421</td></tr><tr><th>R113 · 组 17</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>358.476</td></tr><tr><th>R114 · 组 18</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>359.530</td></tr><tr><th>R115 · 组 19</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>360.585</td></tr><tr><th>R116 · 组 20</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>361.639</td></tr><tr><th>R117 · 组 21</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>362.694</td></tr><tr><th>R118 · 组 22</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>363.748</td></tr><tr><th>R119 · 组 23</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>364.803</td></tr><tr><th>R120 · 组 24</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>3,969</td><td>0</td><td>325.220</td></tr><tr><th>R121 · 组 25</th><td>所需键已驱逐</td>
+          <td>0</td><td>0</td>
+          <td>131,072</td><td>0</td><td>1,024</td><td>0</td><td>0</td><td>335.705</td></tr><tr><th>R122 · 组 26</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>336.759</td></tr><tr><th>R123 · 组 27</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>337.814</td></tr><tr><th>R124 · 组 28</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>338.869</td></tr><tr><th>R125 · 组 29</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>339.923</td></tr><tr><th>R126 · 组 30</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>340.978</td></tr><tr><th>R127 · 组 31</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>342.032</td></tr><tr><th>R128 · 组 32</th><td>外池恢复</td>
+          <td>0</td><td>117,888</td>
+          <td>13,184</td><td>921</td><td>103</td><td>0</td><td>0</td><td>343.087</td></tr></tbody></table></div>
+      </details></section><section class="notes"><h3>回放条件与限制</h3><ul><li>主机可注册净预算未知，入选档位仍需核实主机余量。</li><li>每个等效槽按 10,993,664 字节计。只有分组与槽大小一致时，才可直接使用日志中的物理块数。</li><li>目录估算按主干解码器、单副本、无草稿层，排除权重与编码器。多模态输入应包含解码器接收的全部位置。</li><li>每个完整前缀块将 KV 与所需索引合并为一键。实际分组、精度和写入范围需按连接器核实。</li><li>HBM 按合并前缀块折算等效槽，快照分别向上取整。真实分组与压缩工作区可能改变准入和淘汰。</li><li>按单卡 KV 预算 44 GiB，扣除 1 个空块后有 4,296 个可分配槽。单条请求最多需 1,024 个槽。</li><li>每条输入 131,072 token，块长 128，同组共享 921 个完整块。</li><li>每档独立冷起。MemCache 在批量分配前检查 DRAM 占用率，严格超过 90% 才触发驱逐。低水位 80% 用于计算驱逐键数，驱逐后不保证降至低水位。</li><li>此处为顺序模拟。实际并发、异步提交与分配碎片可能改变命中和驱逐，建议用实机记录校准。</li><li>每步提交后按单队列 LRU 执行已触发的驱逐，阶段结束补检。已有和暂存量视为固定占用。静态规划水线与预留不影响回放选档。</li></ul></section><section class="panel block decoder">
+      <div class="row"><h2>单请求缓存构成</h2><span class="index">10,736 MiB</span></div>
+      <p>DeepSeek-V3.2 · MLA + 稀疏索引 · 131,072 个输入位置</p>
+      <div class="decoder-items"><div><span>主干 KV</span><b>8,784 MiB</b><small>9,210,691,584 B</small></div><div><span>索引</span><b>1,952 MiB</b><small>2,046,820,352 B</small></div></div>
+      <p>按主干解码器末端一份状态计算，包含适用的滑窗和索引。KV BF16 / FP16 · 索引 BF16 / FP16。</p>
+      <h3>如何计入外池</h3><p>每 128 个 token 合为一个前缀键，含 8,994,816 B 主干 KV 和 1,998,848 B 索引。只发布完整块，逐键去重并按 4,096 B 对齐。</p>
+      <p>权重量化标记为 未指定，不改变 KV 精度。未计入编码器、草稿层和多副本。</p>
+      <a target="_blank" rel="noopener noreferrer" href="https://huggingface.co/deepseek-ai/DeepSeek-V3.2/raw/main/config.json">查看模型参数 ↗</a>
+    </section><details class="panel breakdown">
+                <summary>静态对照 · 整批保留 534 GiB</summary>
+                <div><div class="derivation">
+       <p class="keycount">921 个共享块 × 32 组 + 103 个独立块 × 128 条请求 = <b>42,656 个前缀键</b></p><div class="component fullkv"><span>前缀 KV + 索引</span><small>42,656 键 × 10.484375 MiB</small><b>436.74 GiB</b></div><div class="stages"><div class="stage"><span>外池分配量</span><small>去重并对齐</small>
+          <div class="measure" aria-hidden="true"><i class="fullkv" style="width:81.7864693%"></i></div><b>436.74 GiB</b></div><div class="stage"><span>额外预留</span><small>+ 10%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:81.7864693%"></i><i class="reserve" style="width:8.1786469%"></i></div><b>480.41 GiB</b></div><div class="stage"><span>规划水线</span><small>÷ 90%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:89.9651162%"></i><i class="water" style="width:9.9961240%"></i></div><b>533.79 GiB</b></div><div class="stage"><span>向上取整</span><small>步长 1 GiB</small>
+          <div class="measure" aria-hidden="true"><i class="whole" style="width:100.0000000%"></i></div><b>534 GiB</b></div></div><div class="checks"><p>额外预留 43.67 GiB。保持 90% 规划水线，预留改为 0% 时共需 <b>486 GiB</b>。</p><p>若总容量降一档至 533 GiB，外池水线内还差 <b>0.714 GiB</b>。</p></div>
+    </div><details class="basis"><summary>计算依据 · 额外预留、规划水线与实际驱逐</summary>
+      <p><b>静态估算</b>　假设整批目标键都能写入并同时保留。未逐请求回放 HBM 命中、写入顺序或驱逐，
+      因此无法从这张图读出命中率。图中数值经显示舍入，实际按未舍入值计算。</p>
+      <p><b>额外预留</b>　只对新增且已对齐的分配量上浮。默认 10% 是试算假设，尚未用实测数据校准。
+      已单列的已有占用与暂存不再乘此比例。填 0 可查看基准。</p>
+      <p><b>规划水线</b>　限制每个实例的规划占用比例。工具没有读取或改写实际配置。
+      MemCache 参考版本的常规驱逐按同一介质的池总量判断，已分配比例严格超过高水位才触发。
+      高、低水位默认分别为 90% 和 80%，低水位用于估算驱逐键数。碎片也可能触发其他回收路径。</p>
+      <p class="source">参考 MemCache 938f1b2d · mmc_config_const.h 第 33–34 行 ·
+      mmc_global_allocator.h 的 GetNeedEvictList · mmc_meta_container_sharded_lru.cpp 的 EvictMedia。</p>
+    </details></div></details></div></div></div></main></body></html>

@@ -1,0 +1,46 @@
+{
+  "catalog": {
+    "id": "deepseek-r1",
+    "weight_format": "未指定",
+    "kv": "fp8_int8"
+  },
+  "deployment": {
+    "block_alignment": 512,
+    "max_batched_tokens": 4096,
+    "max_model_len": 163840,
+    "local_service_mode": "standalone"
+  },
+  "workload": {
+    "input_len": 131072,
+    "output_len": 1,
+    "data_num": 128,
+    "concurrency": 32,
+    "request_rate": 0.0,
+    "dataset_type": "prefix_cache",
+    "repeat_rate": 0.9,
+    "prefix_num": 32,
+    "prefix_test": false
+  },
+  "alignment_bytes": 4096,
+  "capacity": {
+    "services": 1,
+    "current_gib": 2.0,
+    "host_gib": null,
+    "step_gib": 1.0,
+    "limit_gib": null,
+    "busy_pct": 100,
+    "waterline_pct": 90,
+    "overhead_pct": 10,
+    "occupied_gib": 0,
+    "temporary_gib": 0
+  },
+  "replay": {
+    "accounting": "reference",
+    "hbm_enabled": false,
+    "max_gib": null,
+    "target_pct": 95.0,
+    "external_target_pct": null,
+    "trace_source": "synthetic",
+    "warmup_pct": 0.0
+  }
+}

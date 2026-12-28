@@ -1,0 +1,10 @@
+{
+  "objects": [
+    {"kind": "full", "count": 4672, "key_bytes": 25952256},
+    {"kind": "gdn_0", "count": 288, "key_bytes": 21954560},
+    {"kind": "gdn_1", "count": 288, "key_bytes": 21954560},
+    {"kind": "gdn_2", "count": 288, "key_bytes": 21954560}
+  ],
+  "alignment_bytes": 4096,
+  "capacity": {"services": 1, "busy_pct": 100, "waterline_pct": 90, "overhead_pct": 10, "current_gib": 128}
+}

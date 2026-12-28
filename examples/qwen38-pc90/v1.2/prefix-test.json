@@ -1,0 +1,214 @@
+[
+  {
+    "catalog": {
+      "id": "qwen3.8-flash-next",
+      "weight_format": "未指定",
+      "kv": "bf16_fp16",
+      "index": "bf16_fp16",
+      "recurrent": "fp32"
+    },
+    "deployment": {
+      "block_alignment": 1792,
+      "max_batched_tokens": 8192,
+      "max_model_len": 262144,
+      "local_service_mode": "standalone"
+    },
+    "workload": {
+      "prefix_num": 1,
+      "prefix_test": false,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "seed": 1024
+    },
+    "alignment_bytes": 4096,
+    "capacity": {
+      "services": 1,
+      "current_gib": 128.0,
+      "host_gib": null,
+      "step_gib": 1.0,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90.0,
+      "overhead_pct": 10.0,
+      "occupied_gib": 0.0,
+      "temporary_gib": 0.0
+    },
+    "replay": {
+      "accounting": "pool",
+      "hbm_enabled": false,
+      "max_gib": null,
+      "external_target_pct": null,
+      "high_pct": 90.0,
+      "low_pct": 80.0,
+      "grid_mode": "auto"
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3
+    }
+  },
+  {
+    "catalog": {
+      "id": "qwen3.8-flash-next",
+      "weight_format": "未指定",
+      "kv": "bf16_fp16",
+      "index": "bf16_fp16",
+      "recurrent": "fp32"
+    },
+    "deployment": {
+      "block_alignment": 1792,
+      "max_batched_tokens": 8192,
+      "max_model_len": 262144,
+      "local_service_mode": "standalone"
+    },
+    "workload": {
+      "prefix_num": 1,
+      "prefix_test": true,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "seed": 1024
+    },
+    "alignment_bytes": 4096,
+    "capacity": {
+      "services": 1,
+      "current_gib": 128.0,
+      "host_gib": null,
+      "step_gib": 1.0,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90.0,
+      "overhead_pct": 10.0,
+      "occupied_gib": 0.0,
+      "temporary_gib": 0.0
+    },
+    "replay": {
+      "accounting": "pool",
+      "hbm_enabled": false,
+      "max_gib": null,
+      "external_target_pct": null,
+      "high_pct": 90.0,
+      "low_pct": 80.0,
+      "grid_mode": "auto"
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3
+    }
+  },
+  {
+    "catalog": {
+      "id": "qwen3.8-flash-next",
+      "weight_format": "未指定",
+      "kv": "bf16_fp16",
+      "index": "bf16_fp16",
+      "recurrent": "fp32"
+    },
+    "deployment": {
+      "block_alignment": 1792,
+      "max_batched_tokens": 8192,
+      "max_model_len": 262144,
+      "local_service_mode": "standalone"
+    },
+    "workload": {
+      "prefix_num": 32,
+      "prefix_test": false,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "seed": 1024
+    },
+    "alignment_bytes": 4096,
+    "capacity": {
+      "services": 1,
+      "current_gib": 128.0,
+      "host_gib": null,
+      "step_gib": 1.0,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90.0,
+      "overhead_pct": 10.0,
+      "occupied_gib": 0.0,
+      "temporary_gib": 0.0
+    },
+    "replay": {
+      "accounting": "pool",
+      "hbm_enabled": false,
+      "max_gib": null,
+      "external_target_pct": null,
+      "high_pct": 90.0,
+      "low_pct": 80.0,
+      "grid_mode": "auto"
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3
+    }
+  },
+  {
+    "catalog": {
+      "id": "qwen3.8-flash-next",
+      "weight_format": "未指定",
+      "kv": "bf16_fp16",
+      "index": "bf16_fp16",
+      "recurrent": "fp32"
+    },
+    "deployment": {
+      "block_alignment": 1792,
+      "max_batched_tokens": 8192,
+      "max_model_len": 262144,
+      "local_service_mode": "standalone"
+    },
+    "workload": {
+      "prefix_num": 32,
+      "prefix_test": true,
+      "dataset_type": "prefix_cache",
+      "input_len": 131072,
+      "output_len": 1,
+      "data_num": 128,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "repeat_rate": 0.9,
+      "seed": 1024
+    },
+    "alignment_bytes": 4096,
+    "capacity": {
+      "services": 1,
+      "current_gib": 128.0,
+      "host_gib": null,
+      "step_gib": 1.0,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90.0,
+      "overhead_pct": 10.0,
+      "occupied_gib": 0.0,
+      "temporary_gib": 0.0
+    },
+    "replay": {
+      "accounting": "pool",
+      "hbm_enabled": false,
+      "max_gib": null,
+      "external_target_pct": null,
+      "high_pct": 90.0,
+      "low_pct": 80.0,
+      "grid_mode": "auto"
+    },
+    "policy": {
+      "mode": "fixed",
+      "max_states": 3
+    }
+  }
+]

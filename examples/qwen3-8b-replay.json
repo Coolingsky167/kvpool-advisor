@@ -1,0 +1,66 @@
+[
+  {
+    "model": {
+      "name": "Qwen/Qwen3-8B",
+      "weight_format": "BF16",
+      "model_type": "qwen3",
+      "num_hidden_layers": 36,
+      "num_attention_heads": 32,
+      "num_key_value_heads": 8,
+      "head_dim": 128
+    },
+    "deployment": {
+      "tp": 1,
+      "pp": 1,
+      "pcp": 1,
+      "dcp": 1,
+      "dp": 1,
+      "replay_ssm": false,
+      "decode_write": false,
+      "ssd": false,
+      "mtp_steps": 0,
+      "mtp_full_layers": 0,
+      "hash_lookahead": 0,
+      "kv_dtype": "bf16",
+      "conv_dtype": "bf16",
+      "ssm_dtype": "fp32",
+      "block_alignment": 128,
+      "max_batched_tokens": 8192,
+      "max_model_len": 32768,
+      "local_service_mode": "standalone"
+    },
+    "workload": {
+      "input_len": 28672,
+      "output_len": 1,
+      "data_num": 32,
+      "concurrency": 32,
+      "request_rate": 0.0,
+      "dataset_type": "prefix_cache",
+      "repeat_rate": 0.9,
+      "prefix_num": 4,
+      "prefix_test": false
+    },
+    "capacity": {
+      "services": 1,
+      "current_gib": 128.0,
+      "host_gib": null,
+      "step_gib": 1.0,
+      "limit_gib": null,
+      "busy_pct": 100,
+      "waterline_pct": 90.0,
+      "overhead_pct": 10.0,
+      "occupied_gib": 0.0,
+      "temporary_gib": 0.0
+    },
+    "alignment_bytes": 4096,
+    "replay": {
+      "hbm_gib": 5.0,
+      "hbm_blocks": null,
+      "high_pct": 90.0,
+      "low_pct": 80.0,
+      "target_pct": 95.0,
+      "external_target_pct": null,
+      "max_gib": null
+    }
+  }
+]

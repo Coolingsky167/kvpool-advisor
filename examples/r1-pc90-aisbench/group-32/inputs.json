@@ -1,0 +1,33 @@
+{
+  "args": {
+    "input_len": 131072,
+    "output_len": "1",
+    "data_num": 128,
+    "concurrency": "32",
+    "request_rate": "0",
+    "test_type": "stream",
+    "dataset": "none",
+    "dataset_prefix": "none",
+    "repeat": 1,
+    "enable_think": false,
+    "test_accuracy": false,
+    "npu_num": 1,
+    "dataset_type": "prefix_cache",
+    "prefix_num": 32,
+    "repeat_rate": "0.9",
+    "prefix_test": false,
+    "seed": 1024,
+    "prefix_seed": null,
+    "dp": 1,
+    "warmup_output_len": 1,
+    "length_mean": null,
+    "length_std": null,
+    "length_min": null,
+    "length_max": null,
+    "reset_corpus": false,
+    "reverse_dataset": false
+  },
+  "full": "GSM8K-in131072-num128-DeepSeek-R1-repeatRate0.9.jsonl",
+  "prefix": "prefix-GSM8K-in117964-num32-DeepSeek-R1.jsonl",
+  "sha256": "6b054a4281c8c2ef68cd9e5f350ca9a6d18bd551382adbbe5903220026a46898"
+}

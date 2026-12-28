@@ -1,0 +1,132 @@
+# V1.5 使用说明
+
+[项目入口](../README.md) · [PC90 报告](../examples/a5-pc90.html) · [方案](v1-proposal.md) · [数据契约](contracts/data-contracts.md)
+
+## 1. 网页单场景试算
+
+页面按模型与精度、推理部署、请求负载、外池 DRAM 配置和容量规划目标组织参数。首页和模型目录默认选择「MemCache 部署估算」。载入示例只填入表单，确认后点 **计算容量**。下文的规划水线、预留和反查用于整批完整保留。
+
+| 目标 | 计算方式 |
+| --- | --- |
+| 整批完整保留 | 统计去重后需同时驻留的键，不模拟请求命中 |
+| MemCache / Mooncake 部署估算 | 按外池命中目标反查 DRAM 总量，默认单 P 跟随负载，可切换串行对照 |
+
+单 P 模式自动使用正式请求的并发数，最多为正式请求总数。AISBench 命令优先于手填值。内置 R1 的 PC90 轨迹并发为 32，未记录并发的导入轨迹和 Mooncake 轨迹按 1 估算。每轮实际推进条数还受 token 预算和 HBM 空间限制。预热请求单独调度。
+
+部署估算结果页并列显示外池容量、该档命中率和当前配置。目标留空时，展示本次扫描达到最高正命中率的首个可用档位。输入目标后优先显示最小达标档位。若目标超过可证明的上界，显示「不可达」和可供比较的结果。只在有限范围或抽样中未找到达标容量时，页面会注明范围。已有回放时只改命中目标会复用各档数据。改动场景后旧报告隐藏，导出按钮暂停使用。回放条件和假设见[回放指南](replay.md)。
+
+Windows 双击项目根目录的 `start.cmd`。它优先查找项目虚拟环境、系统 Python 和本机已有的 Codex 运行时，不下载安装软件。也可使用 Python 3.10 或更高版本执行 `python run.py web --open`。默认分配空闲端口，只在本机运行。若浏览器没有自动打开，使用终端显示的本机地址。
+
+在“模型与精度”中点击“切换”，可检索 [87 个目录型号](../examples/catalog-coverage.csv)和两个部署示例。切换时更新模型与精度，沿用输入、命令和数据集。若新模型上下文不足，合成输入会提示调整，已分词的轨迹仍可做算法对照并提示超限。物理块数不跨模型传递。切换后需要重新核对 KV 预算和扫描范围。
+
+目录的适用范围、精度与复算步骤见[多模型指南](model-catalog.md)。下表仅介绍原有的两个部署示例。
+
+| 模型 | 权重版本 | 默认负载 | 缓存结构 |
+| --- | --- | --- | --- |
+| [Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B/raw/main/config.json) | W8A8 MXFP8、BF16 | 输入 131,072，128 条，重复率 0.9 | Full + GDN，MTP 预测 3 步，假设 P 注册 1 个 MTP Full 层 |
+| [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json) | BF16、[FP8](https://huggingface.co/Qwen/Qwen3-8B-FP8/raw/main/config.json) | 输入 28,672，32 条，重复率 0 | 纯 Full GQA，无 MTP |
+
+权重量化标识模型版本。KV Cache 精度单独指定，决定 K、V 的元素大小。例如 Qwen3-8B 在相同负载、相同 BF16 KV 下，将权重从 BF16 换成 FP8，整批有效载荷仍为 126 GiB。仅混合模型显示“线性注意力设置”，可分别指定卷积、递归状态精度和保存策略。这些选项用于缓存几何模拟，尚未逐一验证实机部署兼容性。界面选项参考 [KVCache.AI 容量计算器](https://kvcache.ai/tools/kv-cache-size-calculator/)。
+
+默认 A5 PC90 使用首行 W8A8 MXFP8 版本，1P1D、TP1，P 写入整块，D 不回写。输出 1，并发 32，速率参数 0，`prefix_test=false`，另假定冷起、组内共享哈希、后缀独立。当前外池容量预设为 128 GiB。
+
+**AISBench 前缀预热** 可在手填负载下单独切换。粘贴命令时，以命令中的 `--prefix_test` 为准，省略即关闭。开启后每组先发送 `dp` 条共享前缀，默认 1 条。额外请求计入缓存占用和驱逐，随后重置计分计数器。原始请求数、组别和顺序保持不变。JSON 配置使用 `workload.prefix_test` 和可选的 `workload.dp`。CLI 支持 `--prefix-test` 和 `--no-prefix-test`。导入的真实请求不追加合成预热。参见[两组 PC90 预热核验](review/v1.3-memcache.md)。
+
+网页默认采用独立部署 `standalone`、一个内存提供者。两种模式均在「外池 DRAM 配置」填写贡献实例数，排除零容量代理。仅有 P、D 角色信息无法确定有几个实例提供内存。参见 [MemCache 独立部署指南](https://gitcode.com/Ascend/memcache/blob/938f1b2d80bb23fa9b6bd4629e839c8407da52f1/docs/zh/user_guide/deployment_guide/独立部署指南.md)。
+
+1. 前缀组数每次只填一个正整数。默认 `1`，改为 `32` 后点击“计算容量”即可查看另一个场景。
+2. 也可展开“AISBench 命令”，粘贴 `aisbench_test.py` 命令或参数片段。只解析文本。计算后保留命令并更新表单。`--prefix_num` 每次写单个整数，兼容 `--prefix__num`。`--dataset xx` 和 `--dataset none` 表示自动生成。指定实际文件请走下方导入入口。支持 `--seed 1024` 与 `--repeat_rate 90%`。
+3. 先看建议外池 DRAM 总容量，再核对主机净预算。净预算应扣除系统及其他业务内存，空白时仅给条件建议。
+4. 展开计算明细，可以复核对象数量、单键字节、分配对齐和切分假设。若同组实际共享长度只有 117,504 token，在“共享长度与速率”中填入该值，默认前瞻为 1 时，32 组固定切分改为整池 163 GiB。
+5. “保存输入 JSON”可供 CLI 复算。“结果 JSON”包含中间值与判断，不作为输入。导出的 HTML 是无需本地服务的只读报告。
+
+### HBM 跨请求复用
+
+网页回放默认使用 MemCache，也可选择 [Mooncake Store](review/v1.5-deployment.md)。两种后端均考虑检查点、内存对齐、驱逐水位和写入失败。开启 HBM 跨请求复用时，先查本地，外池命中率以本地未命中的 token 为分母。关闭后，直接查外池，以全部计分输入为分母。单 P 并发回放仍为活跃请求分配 HBM 工作空间。整批完整保留不使用这个开关。
+
+点击「导出请求轨迹」可保存按请求顺序排列的 JSONL。每行含块长、输入长度和重新编号的前缀 ID。导出只在本机进行。对外分享前请确认允许披露请求长度和共享关系。
+
+### 导入真实请求
+
+在「请求负载」展开「导入本地 JSONL」，每行一条请求，按行序回放。完整导入后选中新的负载，点击「计算容量」。原始文本只在本机处理，已导入的轨迹保留在「负载来源」。三种文件任选一种格式，文件内保持一致。
+
+| 字段 | 单行示例 | 处理方式 |
+|---|---|---|
+| `question` | `{"question":"请解释连续批处理","answer":"none"}` | 用 DeepSeek-R1 分词器，选择原始正文或单轮聊天模板。忽略 answer。 |
+| `token_ids` | `{"token_ids":[25,7,518,113]}` | 直接采用已分词的输入，适合任意模型。可以附带相同长度的 `input_length`。 |
+| `hash_ids` | `{"input_length":513,"hash_ids":[23,61]}` | 此例选择 512 token 块，最后不足一块也需要标识。父路径不同的相同标识不会共享。 |
+
+可选整数 `group` 用于展示，不会强制命中。块长可选 16～8,192 的二次幂以及 1,536、1,792，默认 512。文件上限 192 MiB、25,000 条、500,000 个块，每条最多 8,192 块。仅持久化派生的前缀路径、组号、长度及格式元数据，保存在 `%LOCALAPPDATA%\kvpool-advisor\datasets`。保存输入 JSON 只记录轨迹编号，跨机器复算时需用相同选项重新导入同一文件。
+
+本机已配置 R1 分词器。新机器需要导入 `question` 时，可运行 `python tools/setup_r1_tokenizer.py`，下载并校验固定版本的 tokenizer.json，安装独立的 tokenizers 依赖。既有轨迹切换模型后保持分词结果，若要按新模型重新分词，请导入该模型产生的 `token_ids`。外池完整块按轨迹计数，无法从现有块标识还原更小的块或前瞻 token 时会明确提示。
+
+```powershell
+python run.py replay --model deepseek-r1 --kv-dtype fp8_int8 --no-hbm --grid-mode auto --external-target-pct 50 --dataset examples/r1-pc90-aisbench/group-32/chat-512.jsonl --dataset-block-size 512
+```
+
+CLI 也支持 `--dataset-mode raw` 和 `--dataset-mode chat`。向 `--dataset-trace` 传入 `r1_chat_1`、`r1_chat_32`、`r1_raw_1`、`r1_raw_32`、`mooncake_fast25` 或导入编号可重复选用固定轨迹。场景 JSON 用顶层 `dataset_trace` 取代 `workload`。不应用 A5 的专用前瞻、MTP 或混合状态策略时，建议从 R1 示例开始。
+
+### 如何读容量图
+
+静态容量图展示**整批留存的静态推算**。该模式按相同物理键只留一份来计数，不回放 HBM 命中、外池读写和淘汰。PC90 的 90% 描述输入前缀重复比例，无法直接给出实际复用率。
+
+1. **数唯一键。** A5 示例每条有 113 个公开整块，同组共享 102 个。固定切分时状态保存在第 56、112、113 块，只有第 56 块可共享。设前缀组数为 G，128 条请求共有 `102 × G + 11 × 128` 个 Full 键、`G + 2 × 128` 份完整 GDN 状态。见[布局](../src/kvpool_advisor/layout.py#L32)与[去重规则](../src/kvpool_advisor/policy.py#L71)。
+2. **算分配量。** [每键先按 4 KiB 对齐](../src/kvpool_advisor/storage.py#L24)。本例 Full 键 24.75 MiB，GDN 每组键 20.9375 MiB，均已对齐。每份完整状态含 3 个组键。32 组的新增分配量为 `(4,672 × 24.75 + 288 × 3 × 20.9375) / 1,024 = 130.587890625 GiB`。
+3. **反推注册量。** 单实例、无已有占用和暂存时，[规划公式](../src/kvpool_advisor/advisor.py#L84)为 `新增分配 × (1 + 额外预留比例) / 规划水线`，最后按规划步长向上取整。默认额外预留 10%、规划水线 90%、步长 1 GiB。
+
+| 前缀组数 | 新增分配 | 预留 10% 后的规划需求 | 预留 0% 时建议总容量 | 预留 10% 时建议总容量 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 52.26 GiB | 57.49 GiB | 59 GiB | 64 GiB |
+| 32 | 130.59 GiB | 143.65 GiB | 146 GiB | 160 GiB |
+
+**为何缺口和扩容量不同？** 32 组默认情景下，当前 128 GiB 的水线内预算为 115.2 GiB，距规划需求差 28.45 GiB。新增容量也要满足水线和步长约束，因此需增加 32 GiB。
+
+**10% 是碎片率吗？** 这是一项未经实机校准的额外预留，仅对新增分配量上浮一次。已知的对齐、已有占用和暂存分别计算。可先设为 0% 查看基线，再用同负载的分配记录校准。模型未模拟分配器碎片。
+
+**规划水线等于驱逐水位吗？** 规划水线控制试配预算。参考 Memcache `938f1b2d` 的[运行配置](https://gitcode.com/Ascend/memcache/blob/938f1b2d80bb23fa9b6bd4629e839c8407da52f1/docs/zh/memcache_config.md#L31)，默认高、低水位是 90%、80%。常规检查在当前已用量严格超过高水位时触发，恰好等于时不触发。回收批量按对象数估算，字节占用未必恰好回到低水位。碎片整理另有判据。静态规划不执行回放。V1.3 的串行与单 P 回放均使用 [MemCache 键数配额](review/v1.3-memcache.md)。调度图下方可展开驱逐过程，按执行轮次核对触发占用率、目标键数和实际占用变化。导出输入的 `replay.backend` 为 `memcache` 或 `mooncake`，缺省使用 MemCache。实际部署需核对目标 SDK。
+
+后端源码以 `src/memcache/csrc/` 为根，可查 `config/mmc_config_const.h:33–34`、`meta_service/mmc_global_allocator.h:549–582` 和 `meta_service/mmc_meta_container_lru.cpp:1356–1366`。
+
+## 2. CLI 批处理与四种输入路径
+
+在项目根目录运行 `python run.py` 或 `.\start.cmd plan`，默认批量计算 A5 PC90 的 1 组与 32 组。`--config` 可接单个 JSON 对象或非空数组，每项独立规划。Windows 可用 `.\start.cmd` 代替下列 `python run.py`。
+
+```powershell
+python run.py models
+python run.py template --model deepseek-v3.2 -o catalog-input.json
+python run.py replay --config catalog-input.json --external-target-pct 50
+python run.py template -o my-input.json
+python run.py --config my-input.json --format json -o result.json
+python run.py --config examples/imported-layout.json
+python run.py --config examples/objects.json
+python run.py --config examples/gqa.json --format html -o gqa.html
+python run.py --prefix-num 32 --services 2 --busy-pct 80
+```
+
+| 输入 | 计算链路 | 使用条件 |
+| --- | --- | --- |
+| [目录型号](../examples/deepseek-v32-pc90.json) | 02–08 | `catalog.id` 选择主干结构，在 `catalog` 中指定对应的 KV、索引与递归精度。按主干、无草稿层、单副本计算 |
+| [模型与部署参数](../examples/a5-pc90.json) | 02–08 | 结构化导入模型字段和生效部署值。支持示例 Full + GDN 和[普通 GQA](../examples/gqa.json) 子集。V1.0 不执行或通用解析 vLLM 启动脚本 |
+| [已知布局](../examples/imported-layout.json) | 03、04 导入后接 05–08 | 将 `model` 替换为 `layout`，给名称与来源、块长、单个 Full 键字节、各同步状态组的每键字节数组。纯 Full 用空数组。要求统一块长和一个 Full 组 |
+| [已知对象清单](../examples/objects.json) | 07–08 | 输入已去重、互不重叠的对象桶。每桶提供类型、数量、单键有效字节。没有逐请求增量，不能反查请求数 |
+
+自动推算要求并行度均为 1。滑窗、MLA、索引等由已收录的 `catalog` 配置提供。旧 `model` 输入仅支持原有结构子集。只有实际键语义符合约束时才能导入等价布局。混合层不同步、额外私有键等情况可以改用已确认的对象清单。
+
+## 3. 参数和结果
+
+- `deployment` 记录部署生效值。将启动参数 `--max-num-batched-tokens`、`--max-model-len` 分别填到 `max_batched_tokens`、`max_model_len`。`mtp_steps` 预测步数与 `mtp_full_layers` 真实注册层数独立。`hash_lookahead` 表示生成块哈希所需的后续 token 数。本例取 1，需与实际版本核对。
+- `workload` 可填参数对象或一条 AISBench 命令。`shared_tokens` 为实测或假设的共享 token 长度，覆盖由重复率计算的值。单 P 回放按并发窗口补位，暂不模拟按秒限速。整批保留和串行对照不使用并发。仅计输入整块，输出不作为另一个写入方。
+- 混合模型的 `policy.mode` 支持 `fixed` 固定切分、`junction` 第二条补存分叉、`bounded` 每请求每组最多 `max_states` 个端点、`dense` 公开块密集上界。固定切分假设每次可用完整单步预算。各策略的结果在 `sensitivity` 内并列，不能应用的情景列原因。纯 Full 模型可省略 `policy`。
+- `alignment_bytes` 为每个外池对象的分配粒度，默认 4,096 B。`capacity` 内各 `_gib` 字段单位为 GiB，各 `_pct` 字段填百分数 0–100。`current_gib`、`step_gib`、`limit_gib`、`occupied_gib`、`temporary_gib` 均按单实例，`host_gib` 按整机。模型、已知布局、已知清单均沿用同一组容量预设，建议显式填写。
+- `capacity.services` 为同一共享池内等容量、提供 DRAM 的实例数，默认 1。`deployment.local_service_mode` 为 `standalone` 或 `in_process`。跨机部署请留空 `host_gib`，再逐机核实。
+- `busy_pct` 为最忙实例最多承担的新增分配份额，单实例填 100。多实例网页留空或 JSON 填 `"equal"` 按精确均分估算。显式填 `null` 或 100 时按全部集中推算。该项只用于静态估算。键不可拆分，结果中的有效份额会按整键数量校正。混合键大小和实际路由仍可能使最忙实例超过该下限。`waterline_pct` 为规划水线，`overhead_pct` 为额外预留，`step_gib` 为规划步长。
+- `placements.selected` 给指定放置条件，`placements.concentrated` 给一个实例承担全部新增对象的压力。`total_gib` 是外池总量，`required_gib` 是单实例容量。例如 32 组、2 实例、80% 份额时，总量为 256 GiB，每个实例 128 GiB。`current_total_gib`、`extra_total_gib` 分别给当前总容量和需增加的总容量。`fits_current` 只核对当前规划余量，`current_valid` 另核对当前资源约束。`feasible` 只校验已知的候选约束。若 `host_fits` 或 `limit_fits` 为 `null`，对应信息没有核实。
+- `reverse` 只对固定切分、固定前缀顺序、已知增量关系反查。默认最多搜索 100 万条，达到上限只能解释为至少能覆盖这么多条。`unshared_dense_bytes` 是固定公开键域下取消共享、每块保存全部状态的分配压力，不包含其他租户或池外开销。
+
+## 4. 模块边界与验证
+
+[场景执行器](../src/kvpool_advisor/planner.py) 用 `plan(scenario)` 串起七个模块。每次运行独立，输入与输出均可 JSON 序列化。静态路径由 06 根据 04、05 的结果生成 `kind / count / key_bytes` 对象桶，07 处理分配，08 做预算、放置和反查。回放路径由 06 产生读写行为，07 维护驻留与驱逐，08 逐档比较外池命中率。界面与命令行不维护第二套模型或容量公式。
+
+新增同结构型号时优先添加模型元数据。新增保存规则要说明是否满足单调追加，再决定是否允许静态反查。新增回放后端时按 [ReplayPool 接口](../src/kvpool_advisor/pool_backend.py) 实现独立会话，并在[后端注册表](../src/kvpool_advisor/backends.py)登记。只有当前选定的后端参数参与计算。
+
+在项目根目录执行 `python -B -X utf8 -m unittest -q`。关键回归包括 [PC90 全链路](../tests/test_integration.py)、[单 P 并发](../tests/test_concurrent_planner.py)、[多实例选档](../tests/test_multi_replay.py)、[后端隔离](../tests/test_backends.py) 和 [本地 Web](../tests/test_web.py)。[开发交接](../AGENTS.md)列出了完整复算步骤。A5 当前结果均为离线条件推演，尚未验证真实 HBM 命中、外池命中或 SSD 占比。

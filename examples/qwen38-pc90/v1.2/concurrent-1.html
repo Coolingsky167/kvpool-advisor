@@ -1,0 +1,1573 @@
+<!doctype html><html lang="zh-CN"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KV Pool · DRAM 容量规划</title><style>*{box-sizing:border-box}
+:root{--ink:#14283b;--muted:#597083;--edge:#dce5ec;--main:#087d71;--teal:#0e9485;--indigo:#6a75ca;--surface:#f3f6f9}
+body{margin:0;background:var(--surface);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+.wrap{width:min(1320px,94%);margin:0 auto}
+main{padding-bottom:40px}
+header{background:white;border-bottom:1px solid var(--edge)}
+header .wrap{height:64px}
+.row,.brand,h2,h3,.tools,.badge,button,.offline{display:flex;gap:9px;align-items:center}
+.row{justify-content:space-between}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.6px}
+.logo{display:grid;place-items:center;background:var(--main);border-radius:9px;height:33px;width:33px;color:white}
+.logo svg{width:24px;height:24px}
+.version{font-size:11px;color:var(--muted);background:var(--surface);padding:1px 6px;border-radius:5px;letter-spacing:.3px}
+.offline{font-size:13px;color:var(--muted)}
+.offline i{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+.head{margin:26px 0 23px}
+h1,h2,h3,p{margin:0}
+h1{font-size:27px;letter-spacing:-.6px;line-height:1.35}
+h2{font-size:16px}
+h2 svg,.notes svg{color:var(--main)}
+h3{font-size:14px;margin-bottom:10px}
+p,li,.hint,.meta,.meterlabel,.aggregate{font-size:13px;color:var(--muted)}
+p{line-height:1.7;margin-top:7px;overflow-wrap:anywhere}
+a,.link{color:var(--main);text-decoration:none;font-size:13px}
+a:hover,.link:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit;padding:0 10px;border-radius:7px;border:1px solid #d1dce5;background:white}
+button{height:37px;padding:0 15px;font-weight:600;justify-content:center;font-size:13px;cursor:pointer}
+button[hidden]{display:none}
+button:hover{background:#e8f4f3}
+.dark{background:var(--ink);color:white;border:0}
+.dark:hover{background:#29465e}
+.quick{border-color:#87c5bc;color:var(--main)}
+.primary{height:42px;color:white;background:var(--main);font-size:15px;width:100%;border:0}
+.primary:hover{background:#07685e}
+.link{width:100%;border:0;font-weight:500;margin-top:6px;height:25px}
+.workspace{display:grid;grid-template-columns:324px minmax(0,1fr);gap:22px;align-items:start}
+.snapshot{max-width:1100px;margin:0 auto}
+.panel{border:1px solid var(--edge);border-radius:14px;background:white;box-shadow:0 2px 3px #20344903}
+.section,.group{padding:16px 20px;border-bottom:1px solid #e6edf2}
+.inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 13px}
+.models{display:grid;grid-template-columns:1.55fr 1fr;gap:6px}
+.catalog-count{font-size:12px;color:var(--muted);margin-bottom:10px}
+.group .directory>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0;padding:9px 10px;color:#075f56;border:1px solid #84bfb6;border-radius:8px;background:#f0faf7}
+.directory>summary span:first-child{overflow-wrap:anywhere;font-weight:600;line-height:1.4}
+.directory>summary span+span{font-size:12px;white-space:nowrap}
+.directory>summary::-webkit-details-marker{display:none}
+.directory .menu{border:1px solid var(--edge);padding:9px;border-radius:8px;background:#fff;box-shadow:0 3px 12px #2034490d}
+#filters{display:grid;grid-template-columns:40% minmax(0,1fr);gap:6px;margin-bottom:6px}
+#filters>*{min-width:0;margin:0;font-size:12px}
+.keep-note{margin:6px 0 9px}
+.workload select{min-width:0;text-overflow:ellipsis}
+.load-title{margin:0 0 10px;gap:6px;flex-wrap:wrap}
+.load-title h3{margin:0}
+.trace-export{height:29px;padding:0 9px;font-size:12px;color:#075f56;background:#f6fbfa;border-color:#b6d6cf}
+.workload [name=trace_source]{border-color:#84bfb6;background:#f0faf7;color:#075f56;font-weight:600}
+.load-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+.load-shortcuts button{height:32px;padding:0 4px;font-size:12px;color:var(--main)}
+.load-shortcuts button:disabled{cursor:default;color:#718394;background:#f5f7f9}
+.load-shortcuts [aria-pressed=true]{background:#e5f6f2;border-color:#76b7aa}
+.workload input:read-only:not([type=file]){background:#f5f7f9;color:#627987}
+.workload [name=prefix_test]{color:#075f56;border-color:#84bfb6}
+.workload [data-prefix-controls] .prefix-only{margin-top:9px}
+.group .load-warning{color:#9f500d;background:#fff6e8;padding:7px 10px;border-radius:6px}
+.load-summary{margin:0 0 13px;color:#22635e;overflow-wrap:anywhere}
+.load-summary:empty{display:none}
+#dataset-file{padding:6px;font-size:12px}
+#dataset-loader label{margin-top:8px}
+#dataset-import{width:100%;color:var(--main);margin-top:9px}
+#dataset-import:disabled{cursor:wait;background:#eef6f6}
+#dataset-status:not(.load-warning){color:#075f56}
+.refine{color:var(--main);background:#f0faf7;border-color:#a1d7ce;margin:12px 0;max-width:100%;height:auto;min-height:36px;white-space:normal}
+.model-list{max-height:min(38vh,355px);overflow-y:auto;overscroll-behavior:contain}
+.model-list h4{position:sticky;top:0;padding:4px 6px;font-size:11px;letter-spacing:.05em;margin:4px 0;color:var(--muted);background:#f3f7fa}
+.model-list button{display:block;width:100%;height:auto;padding:7px;text-align:left;font-size:12px;line-height:1.4;border:0;overflow-wrap:anywhere}
+.model-list button:hover,.model-list button:focus-visible,.model-list button:disabled{color:#067365;background:#e9f7f2;opacity:1}
+.layout-fields{margin:9px 0 12px}
+.decoder .row{flex-wrap:wrap}
+.decoder-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:9px;margin:14px 0}
+.decoder-items div{display:flex;flex-direction:column;gap:4px;padding:11px;border:1px solid #dbe9e7;background:#f8fbfa;border-radius:8px;overflow-wrap:anywhere}
+.decoder-items span,.decoder-items small{font-size:12px;color:var(--muted)}
+.decoder h3{margin:16px 0 4px}
+.decoder a{display:inline-block;margin-top:8px}
+.model{padding:0 4px;font-size:13px;white-space:nowrap}
+.model[aria-pressed=true]{color:#02685d;border-color:var(--teal);background:#e4f6f1;cursor:default}
+.group p{font-size:12px;line-height:1.55}
+.modelnote,.hybrid p:first-of-type{margin:7px 0 12px}
+.hybrid summary{margin-top:10px}
+.group select{font-size:13px;padding:0 5px}
+.pool p{margin:7px 0 12px}
+.pool .policyhint{margin:0}
+.pool-limit{margin-top:11px}
+.pool:has(option[value=standalone]:checked) .inprocess,.pool:has(option[value=in_process]:checked) .standalone{display:none}
+label{display:block;color:var(--muted);font-size:12px}
+.wide{grid-column:span 2}
+input,select,textarea{display:block;width:100%;margin-top:4px;height:35px;color:var(--ink);font-size:14px}
+textarea{height:auto;padding:8px;font:13px/1.6 Consolas,monospace;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #bfe5df;border-color:var(--main)}
+summary{cursor:pointer;color:var(--main);font-size:13px;font-weight:500}
+.group summary{margin-top:14px}
+.group details[open] summary{margin-bottom:12px}
+.actions{padding:15px 20px 11px}
+.results{min-width:0;display:flex;flex-direction:column;gap:17px}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.card:only-child,.card:last-child:nth-child(odd){grid-column:1/-1}
+.card,.block{padding:20px 23px}
+.card{--state:var(--main);--light:#e4f6f1}
+.amber{--state:#a35b09;--light:#fff2da}
+.red{--state:#bc4133;--light:#ffebe9}
+.muted{--state:#526778;--light:#edf2f6}
+.index{font-size:12px;color:#567387;background:#f1f5f8;border-radius:6px;padding:3px 6px}
+.badge{gap:4px;border-radius:20px;background:var(--light);color:var(--state);padding:4px 9px;font-size:12px;font-weight:600}
+.badge svg{width:14px;height:14px}
+.baseline{align-items:baseline;flex-wrap:wrap;gap:0 6px;margin-top:13px}
+.big{font-size:43px;font-weight:680;line-height:1.25;letter-spacing:-1.2px}
+.big small{font-size:15px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.aggregate{color:#28425a;font-weight:600}
+.meterlabel{margin:21px 0 9px}
+.rail,.measure{background:#eaf0f4;border-radius:5px;display:flex}
+.rail{height:9px;position:relative}
+.rail i{background:var(--teal);border-radius:5px}
+.rail em{position:absolute;width:2px;background:#23465a;height:15px;top:-3px}
+.red .rail i{background:#da6957}
+.amber .rail i{background:#d99132}
+.meta{margin-top:9px;font-size:12px}
+.meta strong{color:var(--state);font-weight:600}
+.stress{border-top:1px solid #e4ebf0;padding-top:13px;margin-top:17px;font-size:13px}
+.stress span{color:var(--muted)}
+.derivation{font-size:13px;margin:14px 0;container-type:inline-size}
+.derivation+.derivation{border-top:1px solid var(--edge);padding-top:16px}
+.keycount{margin-bottom:9px}
+.keycount b{color:var(--ink)}
+.component,.stage{display:grid;align-items:center;gap:10px;padding:4px 0}
+.component{grid-template-columns:minmax(116px,1fr) 1.6fr minmax(83px,auto)}
+.component span{display:flex;align-items:center;gap:7px}
+.component span:before{content:"";width:9px;height:9px;border-radius:3px;background:var(--key)}
+.component small,.stage small{font-size:12px;color:var(--muted)}
+.component b,.stage b{text-align:right}
+.stages{margin:11px 0 10px;border-top:1px solid #e6edf2;padding-top:10px}
+.stage{grid-template-columns:76px 101px minmax(0,1fr) 88px;overflow-wrap:anywhere}
+.stage:last-child b{font-size:15px;color:var(--main)}
+.measure{height:13px;overflow:hidden;background:#eff3f7}
+.measure i{background:var(--key)}
+.fullkv{--key:var(--teal)}
+.linear{--key:var(--indigo)}
+.prior{--key:#b8cfde}
+.reserve{--key:#d99132}
+.water{--key:#4b86bd}
+.whole{--key:var(--main)}
+.checks{background:#eff8f6;padding:9px 13px;border-radius:8px}
+.checks p{margin:0;color:#355e5c}
+.checks b{color:#095f58}
+.source{font-size:12px}
+.basis b{color:var(--ink)}
+@container (max-width:430px){
+ .component,.stage{grid-template-columns:1fr auto;gap:2px 5px}
+ .component small{grid-column:1;grid-row:2}
+ .component b,.stage b{grid-column:2;grid-row:1}
+ .stage small{grid-column:2;grid-row:2;text-align:right}
+ .measure{grid-column:1;grid-row:2;height:9px}
+}
+.table h2,.table p{padding:16px 22px;margin:0}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+thead{background:#f5f8fa;color:var(--muted);font-size:12px}
+td,th{padding:10px 14px;border-bottom:1px solid #e8edf1}
+th{text-align:left;padding-left:22px}
+td{text-align:right}
+td:last-child{padding-right:22px}
+tbody td{font-weight:600}
+.detailgroup{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.breakdown summary{padding:15px 22px;color:var(--ink);font-size:14px;font-weight:600}
+.breakdown>div{padding:0 22px 16px}
+.breakdown .scroll,.breakdown h3{margin-top:16px}
+.breakdown ul,.notes ul{padding-left:19px;margin:8px 0}
+li{line-height:1.8;overflow-wrap:anywhere}
+.notes{padding:4px 8px}
+.notes h3{margin-bottom:0}
+.error{padding:24px}
+.error h2,.error svg{color:#bc4133}
+#results{width:100%;min-width:0;scroll-margin-top:12px}
+.mode-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.mode-title small{padding:3px 8px;background:#e1f1ee;color:var(--main);border-radius:5px}
+[hidden]{display:none!important}
+button:disabled:not(.model){cursor:default;opacity:.52}
+button:disabled:not(.model):hover{background:revert}
+.workspace>aside{overflow:hidden}
+.rightcol{display:grid;gap:17px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.goal{padding:19px 22px;container-type:inline-size}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}
+.choice{position:relative;display:flex;align-items:flex-start;gap:9px;cursor:pointer;
+  padding:13px 11px;border:1px solid var(--edge);border-radius:9px;min-width:0;transition:background .12s}
+.choice:hover{border-color:#91beb9}
+.choice:has(:checked){border-color:var(--teal);background:#effaf7;box-shadow:0 0 0 .4px var(--teal)}
+.choice input{width:15px;height:15px;flex:none;margin:4px 0 0;padding:0;accent-color:var(--main)}
+.choice b{display:block;font-size:14px;color:var(--ink)}
+.choice:has(:checked) b{color:#066a61}
+.choice small{display:block;font-size:12px;margin-top:3px}
+.goal-action{display:flex;align-items:center;gap:16px}
+.replay-setup{padding:12px 14px;margin:0 0 14px;background:#f4f8fb;border-radius:9px}
+.mode-fields{display:flex;align-items:end;gap:10px 16px;flex-wrap:wrap}
+.mode-fields>label{flex:1 1 172px;min-width:0}
+.mode-fields select{font-size:13px;padding-inline:6px;color:#075f56;font-weight:600;border-color:#84bfb6}
+.window-hint:not(:empty){margin-left:4px;color:#075f56;font-weight:600;font-variant-numeric:tabular-nums}
+.replay-setup .serial-only{color:#904511;font-weight:600}
+.replay-setup p{font-size:12px;line-height:1.55}
+.goal-action .primary{width:auto;min-width:125px}
+.goal-action p{margin:0 0 3px;font-size:12px}
+.goal-text{flex:1;min-width:0}
+.goal-text details[open]{margin-top:7px}
+.goal-text summary{font-size:12px}
+.goal-text .inputs{margin-top:8px;max-width:360px}
+.scan-scope{font-size:12px;color:#8d4a0e;margin:4px 0}
+.scan-scope button{display:inline;padding:0 3px;height:auto;color:var(--main);border:0;font-size:12px}
+.target{width:126px}
+.target input{font-weight:600}
+.inference .static-only{margin-top:0}
+#planner:has([name=analysis][value=static]:checked) .replay-only,
+#planner:has([name=hbm_enabled] option[value=false]:checked) .hbm-on,
+#planner:has([name=hbm_enabled] option[value=false]:checked):not(:has([name=scheduler] option[value=concurrent]:checked)) .hbm-capacity,
+#planner:has([name=scheduler] option[value=serial]:checked) .concurrent-only,
+#planner:has([name=scheduler] option[value=concurrent]:checked) .serial-only,
+#planner:has([name=hbm_enabled] option[value=true]:checked) .hbm-off,
+#planner:has([name=trace_source] option[value=synthetic]:checked) .dataset-only,
+#planner:not(:has([name=trace_source] option[value=synthetic]:checked)) .manual-load,
+#planner:not(:has([name=analysis][value=static]:checked)) .static-only,
+#planner:not(.prefix-warm) .prefix-only,
+.inference:has([name=hbm_source] option[value=budget]:checked) .by-blocks,
+.inference:has([name=hbm_source] option[value=blocks]:checked) .by-budget,
+.hybrid:not(:has([name=mode] option[value=bounded]:checked)) .bounded{display:none}
+.waiting{display:grid;place-items:center;text-align:center;padding:52px 20px 42px}
+.wait-icon{display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:#e2f5f0;color:var(--main);margin-bottom:15px}
+.wait-icon svg{width:29px;height:29px}
+.waiting h2{font-size:18px}
+.flow{margin:28px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:11px;color:#80a1aa}
+.flow span{padding:6px 12px;border-radius:6px;color:#375769;background:#f0f5f7;font-size:13px}
+#notice{padding:12px 16px;border-radius:9px;font-size:13px;color:#116c61;background:#e0f3ee}
+#notice.ready{margin-bottom:13px}
+#notice.invalid{background:#ffebe9;color:#9e3425}
+#notice.busy{display:flex;gap:12px;align-items:center;padding:24px 18px;background:white;border:1px solid var(--edge)}
+#notice.busy:before{content:"";width:16px;height:16px;border:2px solid #c4e6de;border-top-color:var(--main);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#notice.busy:before{animation:none}}
+@container(max-width:620px){
+ .choice{padding:10px 7px;gap:5px}
+ .choice b{font-size:13px}
+ .goal-action{flex-wrap:wrap;gap:9px}
+ .goal-action .primary{min-width:104px}
+ .goal-text{min-width:160px}
+ .target{width:108px}
+}
+@container(max-width:480px){
+ .choices{grid-template-columns:1fr;gap:6px;margin:10px 0}
+ .choice{align-items:center;gap:8px;padding:9px 12px}
+ .choice input{margin:0}
+ .choice small{margin-top:0}
+ .goal-action .primary{width:100%}
+ .goal .row{flex-wrap:wrap}
+}
+.rp-panel{min-width:0;container-type:inline-size}
+.rp-panel .rp-compare{background:#edf7f5;padding:9px 12px;border-radius:7px;color:#065d55;font-variant-numeric:tabular-nums}
+.rp-compare span{color:#456174}
+.rp-verdict{color:#355e5c;background:#eff8f6;padding:8px 12px;border-radius:7px}
+.replay-layout{font-size:12px;color:var(--muted);margin-top:8px}
+.replay-layout.invalid{color:#904511;font-weight:500}
+.replay-layout button{display:inline-flex;margin:3px 0 0 6px;height:auto;min-height:26px;border-color:#e5bf9c;color:#81410c;font-size:12px;white-space:normal}
+.dv-result .row{flex-wrap:wrap}
+.dv-result h2{font-size:18px;letter-spacing:-.2px}
+.dv-scenario{margin:5px 0 16px;font-size:13px}
+.dv-summary{display:grid;grid-template-columns:1.07fr 1fr 1fr;align-items:center;border:1px solid #d3e9e5;border-radius:10px;background:linear-gradient(105deg,#edf9f6,#f8fbfc 68%);padding:17px 0}
+.dv-summary>div{display:grid;align-content:center;padding:0 clamp(12px,2.7cqw,26px);gap:2px;min-width:0;overflow-wrap:anywhere}
+.dv-summary>div+div{border-left:1px solid #d7e5ea}
+.dv-summary span{font-size:13px;font-weight:600;color:#40576a}
+.dv-summary b{font-size:clamp(25px,4cqw,34px);line-height:1.32;font-weight:650;letter-spacing:-.7px}
+.dv-summary .big{color:#066d61;font-size:clamp(30px,4.6cqw,40px)}
+.dv-summary .dv-word{font-size:25px;line-height:1.7;color:#98480d}
+.dv-summary>div>small,.dv-targets small{font-size:12px;color:var(--muted)}
+.dv-result .rp-verdict{margin:11px 0 0;padding:0;background:transparent}
+.dv-alert h2{color:#974809}
+.dv-alert .rp-verdict{background:#fff5e5;color:#884509;padding:8px 12px}
+.dv-targets{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px}
+.dv-targets>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1 0 min(100%,470px);gap:7px}
+.dv-targets button,.dv-targets>div>div{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:2px 6px;border:1px solid #dbe6ea;border-radius:7px;padding:6px 5px;font-size:13px;height:auto;min-height:36px}
+.dv-targets span{font-size:12px;color:var(--muted);font-weight:500}
+.dv-targets button[aria-pressed=true]{background:#eaf8f5;color:#07594f;border-color:#6fb2ab}
+.dv-details summary{font-size:13px;color:var(--muted)}
+@container(max-width:580px){
+ .dv-summary{grid-template-columns:1fr 1fr;padding:12px 0}
+ .dv-summary>div:first-child{grid-column:1/-1;display:flex;gap:3px 10px;flex-wrap:wrap;align-items:baseline;padding-bottom:8px;border-bottom:1px solid #d7e5ea;margin-bottom:9px}
+ .dv-summary>div:first-child span{width:100%}
+ .dv-summary>div:nth-child(2){border-left:none}
+ .dv-targets{gap:6px}
+ .dv-targets>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dv-result h2{font-size:16px}
+}
+.card .rp-caution{color:#784505;background:#fff5de;padding:10px 12px;border-radius:7px}
+.rp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px 8px;margin:18px 0 12px}
+.rp-kpis div{display:grid;gap:1px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.rp-kpis b{font-size:23px;line-height:1.3;color:var(--ink)}
+.rp-kpis div:first-child:nth-last-child(2) b,.rp-kpis div:nth-child(2):not(:last-child) b{color:var(--main)}
+.rp-kpis div:last-child b{color:#a65e09}
+.rp-math{margin:14px 0 0;padding:0;list-style:none;counter-reset:step}
+.rp-math li{display:grid;grid-template-columns:23px 118px minmax(0,1fr);align-items:start;gap:4px 12px;counter-increment:step;padding:10px 0}
+.rp-math li+li{border-top:1px solid #e9eff3}
+.rp-math li:before{content:counter(step);text-align:center;line-height:23px;font-size:12px;font-weight:600;background:#e4f6f1;color:#086c60;border-radius:50%}
+.rp-math li b{color:var(--ink)}
+.rp-math li:last-child{padding-bottom:0}
+.rp-kpis small,.rp-legend,.rp-ends,.rp-caption{font-size:12px;color:var(--muted)}
+.rp-legend{display:flex;gap:7px 15px;align-items:center;flex-wrap:wrap;margin:16px 0 11px}
+.rp-examples{padding:12px 16px;background:#f3f8fa;color:#546776;font-size:12px;border-bottom:1px solid #e4ebf0}
+.rp-examples div{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:8px;margin-top:8px}
+.rp-examples div a{font-size:12px;font-weight:600;color:#096c64}
+.rp-legend span{display:flex;align-items:center;gap:6px}
+.rp-legend span:before{content:"";display:block;background:var(--series);width:10px;height:10px;border-radius:3px}
+.rp-legend small{font-size:12px;margin-left:-9px}
+.rp-legend b{margin-left:auto;color:var(--ink)}
+.rp-teal{--series:#0e9485}
+.rp-purple{--series:#6a75ca}
+.rp-computed{--series:#dce6ed}
+.rp-plot{height:157px;position:relative;font-size:11px;color:var(--muted);margin:25px 19px 28px 42px}
+.rp-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.rp-plot path{fill:none;vector-effect:non-scaling-stroke;stroke:var(--series)}
+.rp-plot circle{fill:var(--series);stroke:white;stroke-width:1.5px}
+.rp-plot rect:hover{fill:#14283b0b}
+.rp-line{stroke-width:2.5px;stroke-linejoin:round}
+.rp-grid{--series:#e3ebf0}
+.rp-mark{--series:#173444;stroke-dasharray:3 3}
+.rp-target{stroke-dasharray:7 4;stroke-width:1.5px}
+.rp-limit{--series:#b3690a;stroke-dasharray:3 5;stroke-width:2px}
+.rp-legend .rp-limit:before{width:19px;height:0;border-radius:0;border-top:2px dashed var(--series);background:none}
+.rp-x span,.rp-y span{position:absolute}
+.rp-x span{top:104%;transform:translateX(-50%)}
+.rp-y span{right:calc(100% + 9px);transform:translateY(-50%)}
+.rp-caption{text-align:center}
+.rp-audit{margin-top:14px;border-top:1px solid #e4ebf0;padding-top:12px}
+.rp-audit summary{font-weight:600}
+.rp-panel .scroll{max-height:328px;margin-top:12px}
+.rp-panel td,.rp-panel th{font-size:12px;padding:8px 10px}
+.rp-panel thead{position:sticky;top:0;z-index:1}
+.rp-panel th{position:sticky;left:0;background:#f6f9fb}
+.rp-selected th,.rp-selected td{background:#e4f6f1;color:#086c60}
+.rp-bars{display:flex;height:78px;border-radius:5px;overflow:hidden}
+.rp-bars span{background:#dce6ed;display:flex;flex-direction:column-reverse;flex:1;box-shadow:inset 1px 0 #ffffff55}
+.rp-bars span:hover{filter:brightness(.83)}
+.rp-bars i{background:var(--indigo)}
+.rp-bars b{background:var(--teal)}
+.rp-ends{margin:5px 0 16px}
+@container(max-width:520px){
+ .rp-kpis{grid-template-columns:1fr 1fr}
+ .rp-kpis b{font-size:20px}
+ .rp-math li{grid-template-columns:23px minmax(0,1fr);column-gap:8px}
+ .rp-math li span{grid-column:2}
+ .rp-panel .row{flex-wrap:wrap}
+ .rp-x span:nth-child(2):not(:last-child),.rp-x span:nth-child(4):not(:last-child){display:none}
+}
+@media(max-width:1120px){
+ .workspace{grid-template-columns:277px minmax(0,1fr);gap:13px}
+ .card,.block{padding:17px 15px}
+ .cards{gap:12px}
+ .row{flex-wrap:wrap}
+ .badge{font-size:11px}
+ .section,.group,.actions{padding:14px}
+ .big{font-size:36px}
+}
+@media(max-width:940px){
+ .workspace{grid-template-columns:260px minmax(0,1fr)}
+ .model,.group select{font-size:12px}
+ .inputs{column-gap:8px}
+ .cards{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+ .workspace{display:flex;flex-direction:column}
+ .results,aside{width:100%}
+ .head{margin:18px 0}
+ .offline{font-size:11px}
+ .tools{margin-top:6px}
+ h1{font-size:24px}
+ .tools{flex-wrap:wrap}
+ .tools button{padding:0 9px}
+ .rightcol{display:contents}
+ .goal{order:-1;width:100%;padding:15px}
+ .output{width:100%}
+ .mode-title{gap:8px}
+ .flow{gap:4px}
+ .flow span{padding:6px;font-size:12px}
+}
+@media print{
+ header,.tools,aside{display:none}
+ .workspace{display:block}
+ .wrap{width:100%}
+ .panel,.derivation,tr{break-inside:avoid;box-shadow:none}
+ body{background:#fff;print-color-adjust:exact}
+ .run-tabs{display:none}
+ .rp-panel .scroll{max-height:none}
+}
+
+.sc-panel {--loss:#b85924; --sc-faint:#f5f8fa; min-width:0}
+.sc-panel button {height:32px; font-size:12px; padding:0 10px}
+.sc-panel button:focus-visible {outline:2px solid var(--main); outline-offset:2px}
+.sc-toolbar,.sc-selector,.sc-phases,.sc-head,.sc-step {display:flex; align-items:center; gap:6px}
+.sc-toolbar,.sc-head {justify-content:space-between; flex-wrap:wrap; margin:14px 0 12px; gap:8px}
+.sc-head {margin:18px 0 10px}
+.sc-head h3 {margin:0}
+.sc-head button {color:var(--main); height:28px}
+.sc-phases {background:var(--surface); padding:3px; border-radius:8px; gap:1px}
+.sc-phases button {color:var(--muted); border:1px solid transparent; background:none; height:28px}
+.sc-phases button[aria-pressed=true] {color:var(--main); background:white; border-color:var(--edge); box-shadow:0 1px 1px #13283b08}
+.sc-selector {min-width:0; flex:1; max-width:330px}
+.sc-selector select {margin:0; font-size:13px; height:34px; min-width:0; padding:0 6px; text-overflow:ellipsis}
+.sc-selector button,.sc-step button {font-size:19px; padding:0; width:31px; flex:none; line-height:1}
+.sc-result {background:#edf8f5; color:#125a53; border-radius:8px; padding:10px 13px; font-size:13px}
+.sc-result p {margin-top:3px; font-size:12px; color:#405c67}
+.sc-panel .sc-warning {color:#8b420c; background:#fff5e4}
+.sc-stages {display:flex; align-items:stretch; gap:12px; margin-top:14px}
+.sc-stages button {display:block; position:relative; flex:1; padding:7px 3px; height:auto; min-width:0; white-space:normal; color:var(--muted); font-weight:400}
+.sc-stages button b {display:block; color:var(--ink); font-size:15px; font-weight:650; overflow-wrap:anywhere}
+.sc-stages .sc-warning b {color:inherit}
+.sc-stages button[aria-pressed=true] {border-color:var(--teal); background:#edfaf6; color:var(--main)}
+.sc-stages button.sc-warning[aria-pressed=true] {border-color:var(--loss); background:#ffedce; color:#8b420c}
+.sc-stages button+button:before {position:absolute; inset:auto auto 50% -13px; width:12px; height:1px; background:var(--edge); content:""}
+.sc-graph .rp-legend {margin:10px 0 16px}
+.sc-graph .sc-high {--series:#ab6011}
+.sc-graph .sc-low {--series:#728ba3}
+.sc-graph .sc-loss {--series:var(--loss)}
+.sc-graph .rp-legend .sc-high:before,.sc-graph .rp-legend .sc-low:before {width:17px; border-top:2px dashed var(--series); height:0; background:none}
+.sc-plot,.sc-axis {margin-right:5px; margin-left:90px; font-size:11px; color:var(--muted)}
+.sc-plot {position:relative; height:124px; background:linear-gradient(#f6f9fb 0%,#fff 100%); border-block:1px solid #e5edf1}
+.sc-plot svg {width:100%; height:100%; display:block; overflow:visible}
+.sc-plot path {fill:none; stroke:var(--series); stroke-width:1.3; stroke-dasharray:4 3; vector-effect:non-scaling-stroke}
+.sc-plot .sc-line {stroke:var(--teal); stroke-width:1.8; stroke-linejoin:round; stroke-dasharray:none}
+.sc-plot .sc-area {fill:#0e94851a; stroke:none}
+.sc-plot .sc-loss {stroke-dasharray:none; stroke-width:3}
+.sc-plot span {position:absolute; right:calc(100% + 10px); white-space:nowrap}
+.sc-top {top:-7px}
+.sc-bottom {bottom:-7px}
+.sc-axis {position:relative; height:17px; margin-top:8px; margin-bottom:10px}
+.sc-axis span {position:absolute; transform:translateX(-50%)}
+.sc-axis span:first-child:not(:last-child) {transform:none}
+.sc-axis span:last-child:not(:first-child) {transform:translateX(-100%)}
+.sc-plot input::-webkit-slider-thumb {-webkit-appearance:none; width:1px; height:24px}
+.sc-cursor {position:absolute; pointer-events:none; top:0; bottom:0; width:1px; background:var(--ink)}
+.sc-cursor i {display:block; position:absolute; bottom:-4px; left:-4px; height:10px; width:10px; border:1px solid white; border-radius:50%; background:var(--ink)}
+.sc-plot input {appearance:none; position:absolute; inset:0; height:100%; margin:0; border:none; border-radius:0; padding:0; background:transparent; cursor:ew-resize; opacity:0}
+.sc-plot:has(input:focus-visible) {outline:2px solid var(--main); outline-offset:4px}
+.sc-stat {display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center; gap:10px; border-radius:8px; background:var(--sc-faint); padding:11px 13px; color:var(--muted); font-size:12px}
+.sc-stat>div {text-align:center}
+.sc-step {justify-content:space-between; gap:2px}
+.sc-step button {width:26px; height:28px}
+.sc-stat b {display:block; color:var(--ink); font-size:14px; overflow-wrap:anywhere}
+.sc-step b {min-width:55px}
+.sc-dispatch,.sc-io {display:grid; color:var(--muted); gap:7px 14px; font-size:12px}
+.sc-dispatch {grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; padding:12px 13px}
+.sc-dispatch b {display:block; color:var(--ink); font-size:13px; overflow-wrap:anywhere; margin-top:2px}
+.sc-dispatch [data-sc-scheduled] {color:var(--main); max-height:88px; overflow:auto}
+.sc-io {grid-template-columns:repeat(4,minmax(0,1fr)); padding:10px 13px; border-block:1px solid var(--edge)}
+.sc-io span {display:flex; flex-wrap:wrap; gap:0 6px; justify-content:space-between}
+.sc-io span+span {border-left:1px solid var(--edge); padding-left:14px}
+.sc-io b {color:var(--ink); overflow-wrap:anywhere}
+.sc-graph p {font-size:12px}
+.sc-graph [data-sc-groups] {color:#8b420c}
+@container (max-width:630px) {
+ .sc-io {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sc-io span:nth-child(odd) {border-left:none; padding-left:0}
+ .sc-stat {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sc-stat .sc-step {grid-column:1/-1}
+ .sc-selector {flex:1 1 230px}
+ .sc-stages {gap:6px}
+ .sc-stages button+button:before {left:-7px; width:6px}
+}
+@container (max-width:430px) {
+ .sc-dispatch {grid-template-columns:1fr 1fr}
+ .sc-dispatch>div:nth-child(2) {grid-column:1/-1; grid-row:2}
+ .sc-stages {display:grid; grid-template-columns:repeat(4,minmax(0,1fr))}
+ .sc-stages:has(button:nth-child(5)) {grid-template-columns:repeat(6,minmax(0,1fr))}
+ .sc-stages:has(button:nth-child(5)) button {grid-column:span 2}
+ .sc-stages:has(button:nth-child(5)) button:nth-last-child(-n+2) {grid-column:span 3}
+ .sc-stages button+button:before {display:none}
+ .sc-selector {max-width:100%}
+ .sc-plot,.sc-axis {margin-left:78px}
+ .sc-stat {grid-template-columns:1fr 1fr}
+ .sc-stat>div:not(.sc-step) {text-align:left}
+}
+@container (max-width:286px) {
+ .sc-stages {grid-template-columns:1fr 1fr}
+}
+</style><script>// Explore one measured trace in place. Nothing below submits a form or changes a replay.
+(() => {
+  const fmt = value => value.toLocaleString("en-US");
+  const gib = value => (value > 0 && value < .001 ? "<0.001" :
+    value.toLocaleString("en-US", {maximumFractionDigits: 3})) + " GiB";
+  const phaseName = phase => phase === "W" ? "预热" : "正式";
+  const bind = panel => {
+    const $ = selector => panel.querySelector(selector);
+    const data = JSON.parse($("[data-sc-data]").content.textContent);
+    const phases = {R: [], W: []};
+    for (const point of data.steps) phases[point[0]].push(point);
+    const select = $("[data-sc-request]");
+    const stages = $(".sc-stages");
+    const scrub = $("[data-sc-scrub]");
+    const zoom = $("[data-sc-zoom]");
+    const steps = ["arrive_step", "probe_step", "admit_step", "finish_step"];
+    const names = ["入队", "首次查询", "准入计算", "完成"];
+    // Prefer a request whose first query happened after eviction, if any.
+    const sample = data.R.findIndex(r => r.lost_phase === "R" && r.lost_step < r.probe_step);
+    const indices = {R: Math.max(0, sample), W: 0};
+    let phase, row, points, plotPhase, whole = false;
+    // The results area is nested inside the planner form.
+    panel.addEventListener("input", event => event.stopPropagation());
+    panel.addEventListener("change", event => event.stopPropagation());
+
+    function activity(stage, tokens, record) {
+      // Older exports may only have the eight summary fields.
+      $(".sc-activity").hidden = !record;
+      if (!record) return;
+      const [first, last, tasks, reads, reserved, published, failed] = record;
+      const ids = (a, b) => a === b ? stage + a : stage + a + "–" + stage + b;
+      $("[data-sc-probed]").textContent = first ? ids(first, last) : "无";
+      // Keep the actual per-request split. Collapse only contiguous, equal grants.
+      const grants = [];
+      for (let i = 0; i < tasks.length; i++) {
+        const [start, amount] = tasks[i];
+        while (i + 1 < tasks.length && tasks[i + 1][0] === tasks[i][0] + 1 &&
+               tasks[i + 1][1] === amount) i++;
+        const end = tasks[i][0];
+        grants.push(ids(start, end) + (end === start ? " " : " 各 ") + fmt(amount) + " token");
+      }
+      const scheduled = $("[data-sc-scheduled]");
+      scheduled.textContent = grants.join(" · ") || "无";
+      scheduled.scrollTop = 0;
+      $("[data-sc-spare]").textContent = fmt(data.budget - tokens) + " token";
+      $("[data-sc-read]").textContent = fmt(reads) + " 键";
+      $("[data-sc-reserve]").textContent = fmt(reserved) + " 键";
+      $("[data-sc-publish]").textContent = fmt(published) + " 键";
+      $("[data-sc-fail]").textContent = fmt(failed) + " 键";
+      $("[data-sc-fail]").classList.toggle("sc-warning", failed > 0);
+    }
+
+    function position(index) {
+      const [stage, step, bytes, count, groups, tokens, waiting, running, record] = points[index];
+      const title = phaseName(stage) + " S" + step;
+      scrub.value = index;
+      scrub.setAttribute("aria-valuetext", title + "，" + gib(bytes / 2**30) + "，驱逐 " + count + " 键");
+      $(".sc-cursor").style.left = (points.length === 1 ? 50 : index * 100 / (points.length - 1)) + "%";
+      for (const button of stages.children) {
+        button.setAttribute("aria-pressed", button.dataset.stage === stage && +button.dataset.step === step);
+      }
+      $("[data-step-shift='-1']").disabled = !index;
+      $("[data-step-shift='1']").disabled = index === points.length - 1;
+      $("[data-sc-step]").textContent = "S" + step;
+      $("[data-sc-used]").textContent = gib(bytes / 2**30);
+      $("[data-sc-tokens]").textContent = fmt(tokens);
+      $("[data-sc-queues]").textContent = fmt(waiting) + " / " + fmt(running);
+      $("[data-sc-evicted]").textContent = fmt(count) + " 键";
+      activity(stage, tokens, record);
+      const details = $("[data-sc-groups]");
+      details.hidden = !groups?.length;
+      if (!details.hidden) {
+        const shown = groups.slice(0, 12).map(g => "G" + g).join("、");
+        details.textContent = "本轮驱逐涉及 " + shown + (groups.length > 12 ? " 等组" : "") +
+          "。某组有键被驱逐时，仍可能保留部分前缀。";
+      }
+    }
+
+    function plot(stage, target) {
+      plotPhase = stage;
+      const all = phases[stage];
+      let start = row.arrive_step, end = row.finish_step;
+      if (stage !== phase) {
+        // The first block can already have disappeared during warmup.
+        start = Math.max(1, target - 12);
+        end = target + 12;
+      } else if (row.lost_phase === phase) {
+        start = Math.min(start, row.lost_step);
+      }
+      // Per-phase steps are contiguous from S1 until the detail cap.
+      points = whole ? all : all.slice(start - 1, end);
+      $(".sc-graph").hidden = !points.length;
+      $("[data-sc-empty]").hidden = !!points.length;
+      if (!points.length) return;
+      $("[data-sc-title]").textContent = phaseName(stage) + "阶段 · " +
+        (whole ? "全部记录" : stage === phase ? phase + row.request + " 相关轮次" : "首块驱逐附近");
+      zoom.textContent = whole ? "聚焦请求" : "查看全阶段";
+      zoom.hidden = !whole && all.length === points.length;
+      const high = data.capacity * data.high / 100, low = data.capacity * data.low / 100;
+      let min = Infinity, max = 0;
+      for (const p of points) {
+        min = Math.min(min, p[2] / 2**30);
+        max = Math.max(max, p[2] / 2**30);
+      }
+      if (data.capacity != null) {
+        min = Math.min(low, min);
+        max = Math.max(high, max);
+      }
+      const pad = (max - min || max || 1) * .12;
+      min = Math.max(0, min - pad);
+      max += pad;
+      const y = amount => (140 * (max - amount) / (max - min)).toFixed(2);
+      const bottom = y(min);
+      const x = i => points.length === 1 ? 500 : (1000 * i / (points.length - 1)).toFixed(2);
+      let line = "", loss = "";
+      points.forEach((p, i) => {
+        line += (i ? "L" : "M") + x(i) + " " + y(p[2] / 2**30);
+        if (p[3]) loss += "M" + x(i) + " 0v11";
+      });
+      if (points.length === 1) line = "M0 " + y(points[0][2] / 2**30) + "H1000";
+      $(".sc-plot .sc-area").setAttribute("d", line + "V" + bottom + "H0Z");
+      $(".sc-plot .sc-line").setAttribute("d", line);
+      $(".sc-plot .sc-loss").setAttribute("d", loss);
+      for (const [cls, label, level] of [[".sc-high", "高线 ", high], [".sc-low", "低线 ", low]]) {
+        const mark = $(".rp-legend " + cls);
+        mark.hidden = data.capacity == null;
+        mark.textContent = label + gib(level);
+        $(".sc-plot " + cls).setAttribute("d", mark.hidden ? "" : "M0 " + y(level) + "H1000");
+      }
+      $(".sc-top").textContent = gib(max);
+      $(".sc-bottom").textContent = gib(min);
+      const labels = $(".sc-axis");
+      labels.replaceChildren();
+      const ticks = points.length >= 5 ? [0, Math.floor(points.length / 2), points.length - 1] :
+        points.length > 1 ? [0, points.length - 1] : [0];
+      for (const tick of ticks) {
+        const el = document.createElement("span");
+        el.style.left = x(tick) / 10 + "%";
+        el.textContent = "S" + points[tick][1];
+        labels.append(el);
+      }
+      scrub.max = points.length - 1;
+      scrub.disabled = points.length < 2;
+      position(Math.max(0, Math.min(points.length - 1, target - points[0][1])));
+    }
+
+    function choose(index) {
+      indices[phase] = index;
+      select.selectedIndex = index;
+      row = data[phase][index];
+      $("[data-request-shift='-1']").disabled = !index;
+      $("[data-request-shift='1']").disabled = index === data[phase].length - 1;
+      const message = $("[data-sc-reason]");
+      const id = phase + row.request;
+      let text = id + " · " + row.reason;
+      if (row.lost_step != null) {
+        text = id + " 的前缀首块在" + phaseName(row.lost_phase) + " S" + row.lost_step + " 被驱逐";
+        if (row.lost_phase === phase && row.lost_step < row.probe_step) {
+          text += "，" + (row.probe_step - row.lost_step) + " 轮后才首次查询";
+        }
+        text += "。";
+      }
+      message.textContent = text;
+      $(".sc-result").classList.toggle("sc-warning", row.lost_step != null);
+      $("[data-sc-counts]").textContent = "查询 " + fmt(row.probes) + " 次 · HBM 复用 " +
+        fmt(row.hbm_tokens) + " · 外池复用 " + fmt(row.external_tokens) + " · 计算 " +
+        fmt(row.computed_tokens) + " token" + (phase === "W" ? "（预热不计分）" : "");
+      const events = steps.map((key, i) => [phase, row[key], names[i]]);
+      if (row.lost_step != null) events.push([row.lost_phase, row.lost_step, "首块驱逐"]);
+      events.sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] === "W" ? -1 : 1);
+      stages.replaceChildren();
+      for (const [stage, step, name] of events) {
+        const button = document.createElement("button"), value = document.createElement("b");
+        button.type = "button";
+        button.dataset.stage = stage;
+        button.dataset.step = step;
+        button.classList.toggle("sc-warning", name === "首块驱逐");
+        button.disabled = !phases[stage][step - 1];
+        value.textContent = (stage !== phase ? phaseName(stage) + " " : "") + "S" + step;
+        button.append(name, value);
+        stages.append(button);
+      }
+      plot(phase, row.probe_step);
+    }
+
+    function switchPhase(key) {
+      phase = key;
+      for (const button of panel.querySelectorAll("[data-phase]")) {
+        button.setAttribute("aria-pressed", button.dataset.phase === key);
+      }
+      select.replaceChildren();
+      const options = document.createDocumentFragment();
+      for (const r of data[key]) {
+        const group = r.group != null ? " · G" + r.group : "";
+        options.append(new Option(key + r.request + group + " · " + r.reason, r.request));
+      }
+      select.append(options);
+      choose(indices[key]);
+    }
+
+    for (const button of panel.querySelectorAll("[data-phase]")) {
+      button.onclick = () => switchPhase(button.dataset.phase);
+    }
+    for (const button of panel.querySelectorAll("[data-request-shift]")) {
+      button.onclick = () => choose(indices[phase] + Number(button.dataset.requestShift));
+    }
+    for (const button of panel.querySelectorAll("[data-step-shift]")) {
+      button.onclick = () => position(Number(scrub.value) + Number(button.dataset.stepShift));
+    }
+    stages.onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      plot(button.dataset.stage, Number(button.dataset.step));
+    };
+    zoom.onclick = () => {
+      const step = points[scrub.value][1];
+      whole = !whole;
+      if (whole) plot(plotPhase, step);
+      else plot(phase, row.probe_step);
+    };
+    select.onchange = () => choose(select.selectedIndex);
+    scrub.oninput = () => position(Number(scrub.value));
+    switchPhase("R");
+    $("[data-sc-fallback]").hidden = true;
+    $("[data-sc-body]").hidden = false;
+  };
+
+  function mount() {
+    const report = document.getElementById("report");
+    const init = () => (report || document).querySelectorAll("[data-schedule]").forEach(bind);
+    init();
+    if (report) new MutationObserver(init).observe(report, {childList: true});
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
+})();
+</script></head><body>
+    <header><div class="wrap row"><div class="brand"><span class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>KV Pool
+      <span class="version">V1.2</span></div><span class="offline"><i></i>本地计算　·　纯 DRAM</span></div></header>
+    <main class="wrap"><div class="row head"><div><div class="mode-title"><h1>DRAM 容量规划</h1><small>单 P 并发回放</small></div>
+    <p>Qwen3.8-Flash-Next · KV BF16 / FP16 · 目录估算 · 未实测</p></div></div><div class="snapshot"><div id="results"><div class="results"><article class="card panel rp-panel">
+      <div class="dv-result">
+      <div class="row"><h2>外池 DRAM 容量</h2><span class="index">单实例 DRAM 估算 · 逐档扫描 · 步长 1 GiB</span></div>
+      <p class="dv-scenario">Qwen3.8-Flash-Next · 1 组前缀 · 开启预热 · 单 P 并发 32 · 直接查外池 · 块长 1,792 · 预算 8,192 token</p>
+      <div class="dv-summary">
+        <div><span>扫描内达到上限的首档</span><b class="big">7 <small>GiB</small></b><small>比当前少 121 GiB</small></div>
+        <div><span>理论最高命中率</span><b>88.87%</b><small>外池复用 / 计分输入</small></div>
+        <div><span>当前 128 GiB</span><b>88.87%</b><small>当前档外池命中率</small></div>
+      </div>
+      <p class="rp-verdict">未设置复用目标。上方给出达到本场景理论最高命中率的首个可用档位。</p><div class="dv-targets"><small>扫描内首档</small><div><div><span>80%</span><b>6 GiB</b></div><div><span>85%</span><b>6 GiB</b></div><div><span>88%</span><b>6 GiB</b></div><div><span>90%</span><b>不可达</b></div></div></div>
+    </div>
+      <details class="rp-audit dv-details"><summary>查看回放明细 · 128 GiB · 请求、净量与读写</summary>
+      <p class="keycount"><b>AISBench 合成请求 · 目标重复率 90.00% · 1 组前缀 · 额外预热 1 条</b><br>128 条正式请求 · 每条 131,072 token · 正式总输入 16,777,216 token · 1,792 token / 块</p>
+      <div class="row meta"><span>整批总净量 · 单 P 无限容量回放写入，含预热</span><strong title="81,028,878,336 B">75.464 GiB</strong></div>
+
+      <div class="rp-kpis"><div><span>外池命中率</span><b>88.87%</b><small>外池 / 计分输入</small></div><div><span>理论最高命中率</span><b>88.87%</b><small>外池容量无限 · 同一计分区间</small></div></div><p>预热写入 82 键，驱逐 0 键，写入失败 0 次，正式请求开始前占用 4.580 GiB。</p><p>外池探测 382 次，准入时匹配 14,909,440 token。重复探测不重复计分。</p><p class="rp-compare"><b>当前 128 GiB · 外池命中率</b>　串行 88.87%　单 P 88.87%　<span>正式驱逐 0 → 0 键</span></p>
+      <p>Qwen3.8-Flash-Next · KV BF16 / FP16 · 目录估算 · 未实测 · 单 P 并发 32，正式调度 257 轮，额外预热 1 条，128 条正式请求全部计分。</p>
+      <p>输入 16,777,216 token，HBM 跨请求复用已关闭，外池复用 14,909,440（占输入
+        88.87%），需计算 1,867,776。</p>
+      <p>计分期间外池读取 8,448 键，写入 1,280 键，驱逐 0 键，
+        写入失败 0 次，全程峰值占用 75.464 GiB。</p>
+      <p>按逻辑缓存组统计，未拆分物理分片。实际状态写入间隔需结合部署校准。</p></details></article><section class="panel block rp-panel">
+      <div class="row"><h2>容量与命中率</h2><span class="index">84 档 · 步长 1 GiB</span></div>
+      <div class="rp-legend"><span class="rp-teal">外池命中率</span><span class="rp-limit">理论最高命中率 88.87%</span><b>扫描内上限首档 7 GiB</b></div>
+        <div class="rp-plot">
+          <div class="rp-y"><span style="top:0%">100%</span><span style="top:25%">75%</span><span style="top:50%">50%</span><span style="top:75%">25%</span><span style="top:100%">0%</span></div>
+          <svg viewBox="0 0 1000 160" preserveAspectRatio="none" role="img" aria-label="容量与命中率，数值见下方明细">
+            <path d="M0 0H1000" class="rp-grid"/><path d="M0 40H1000" class="rp-grid"/><path d="M0 80H1000" class="rp-grid"/><path d="M0 120H1000" class="rp-grid"/><path d="M0 160H1000" class="rp-grid"/><path d="M0.000 160.0000 L12.048 160.0000 L24.096 160.0000 L36.145 160.0000 L48.193 160.0000 L60.241 18.9233 L72.289 17.8125 L84.337 17.8125 L96.386 17.8125 L108.434 17.8125 L120.482 17.8125 L132.530 17.8125 L144.578 17.8125 L156.627 17.8125 L168.675 17.8125 L180.723 17.8125 L192.771 17.8125 L204.819 17.8125 L216.867 17.8125 L228.916 17.8125 L240.964 17.8125 L253.012 17.8125 L265.060 17.8125 L277.108 17.8125 L289.157 17.8125 L301.205 17.8125 L313.253 17.8125 L325.301 17.8125 L337.349 17.8125 L349.398 17.8125 L361.446 17.8125 L373.494 17.8125 L385.542 17.8125 L397.590 17.8125 L409.639 17.8125 L421.687 17.8125 L433.735 17.8125 L445.783 17.8125 L457.831 17.8125 L469.880 17.8125 L481.928 17.8125 L493.976 17.8125 L506.024 17.8125 L518.072 17.8125 L530.120 17.8125 L542.169 17.8125 L554.217 17.8125 L566.265 17.8125 L578.313 17.8125 L590.361 17.8125 L602.410 17.8125 L614.458 17.8125 L626.506 17.8125 L638.554 17.8125 L650.602 17.8125 L662.651 17.8125 L674.699 17.8125 L686.747 17.8125 L698.795 17.8125 L710.843 17.8125 L722.892 17.8125 L734.940 17.8125 L746.988 17.8125 L759.036 17.8125 L771.084 17.8125 L783.133 17.8125 L795.181 17.8125 L807.229 17.8125 L819.277 17.8125 L831.325 17.8125 L843.373 17.8125 L855.422 17.8125 L867.470 17.8125 L879.518 17.8125 L891.566 17.8125 L903.614 17.8125 L915.663 17.8125 L927.711 17.8125 L939.759 17.8125 L951.807 17.8125 L963.855 17.8125 L975.904 17.8125 L987.952 17.8125 L1000.000 17.8125" class="rp-teal rp-line"/><path class="rp-limit" d="M0 17.8125H1000"/><rect x="0.000" width="6.024" height="160" fill="transparent"><title>1 GiB · 外池命中率 0.00% · 驱逐 8,602 键</title></rect><rect x="6.024" width="12.048" height="160" fill="transparent"><title>2 GiB · 外池命中率 0.00% · 驱逐 9,512 键</title></rect><rect x="18.072" width="12.048" height="160" fill="transparent"><title>3 GiB · 外池命中率 0.00% · 驱逐 11,170 键</title></rect><rect x="30.120" width="12.048" height="160" fill="transparent"><title>4 GiB · 外池命中率 0.00% · 驱逐 10,932 键</title></rect><rect x="42.169" width="12.048" height="160" fill="transparent"><title>5 GiB · 外池命中率 0.00% · 驱逐 10,638 键</title></rect><rect x="54.217" width="12.048" height="160" fill="transparent"><title>6 GiB · 外池命中率 88.17% · 驱逐 1,400 键</title></rect><path d="M72.289 0V160" class="rp-mark"/><circle class="rp-teal" cx="72.289" cy="17.8125" r="4"/><rect x="66.265" width="12.048" height="160" fill="transparent"><title>7 GiB · 外池命中率 88.87% · 驱逐 1,258 键</title></rect><rect x="78.313" width="12.048" height="160" fill="transparent"><title>8 GiB · 外池命中率 88.87% · 驱逐 1,238 键</title></rect><rect x="90.361" width="12.048" height="160" fill="transparent"><title>9 GiB · 外池命中率 88.87% · 驱逐 1,224 键</title></rect><rect x="102.410" width="12.048" height="160" fill="transparent"><title>10 GiB · 外池命中率 88.87% · 驱逐 1,220 键</title></rect><rect x="114.458" width="12.048" height="160" fill="transparent"><title>11 GiB · 外池命中率 88.87% · 驱逐 1,200 键</title></rect><rect x="126.506" width="12.048" height="160" fill="transparent"><title>12 GiB · 外池命中率 88.87% · 驱逐 1,175 键</title></rect><rect x="138.554" width="12.048" height="160" fill="transparent"><title>13 GiB · 外池命中率 88.87% · 驱逐 1,170 键</title></rect><rect x="150.602" width="12.048" height="160" fill="transparent"><title>14 GiB · 外池命中率 88.87% · 驱逐 1,141 键</title></rect><rect x="162.651" width="12.048" height="160" fill="transparent"><title>15 GiB · 外池命中率 88.87% · 驱逐 1,142 键</title></rect><rect x="174.699" width="12.048" height="160" fill="transparent"><title>16 GiB · 外池命中率 88.87% · 驱逐 1,118 键</title></rect><rect x="186.747" width="12.048" height="160" fill="transparent"><title>17 GiB · 外池命中率 88.87% · 驱逐 1,088 键</title></rect><rect x="198.795" width="12.048" height="160" fill="transparent"><title>18 GiB · 外池命中率 88.87% · 驱逐 1,089 键</title></rect><rect x="210.843" width="12.048" height="160" fill="transparent"><title>19 GiB · 外池命中率 88.87% · 驱逐 1,080 键</title></rect><rect x="222.892" width="12.048" height="160" fill="transparent"><title>20 GiB · 外池命中率 88.87% · 驱逐 1,040 键</title></rect><rect x="234.940" width="12.048" height="160" fill="transparent"><title>21 GiB · 外池命中率 88.87% · 驱逐 1,035 键</title></rect><rect x="246.988" width="12.048" height="160" fill="transparent"><title>22 GiB · 外池命中率 88.87% · 驱逐 1,035 键</title></rect><rect x="259.036" width="12.048" height="160" fill="transparent"><title>23 GiB · 外池命中率 88.87% · 驱逐 991 键</title></rect><rect x="271.084" width="12.048" height="160" fill="transparent"><title>24 GiB · 外池命中率 88.87% · 驱逐 997 键</title></rect><rect x="283.133" width="12.048" height="160" fill="transparent"><title>25 GiB · 外池命中率 88.87% · 驱逐 1,003 键</title></rect><rect x="295.181" width="12.048" height="160" fill="transparent"><title>26 GiB · 外池命中率 88.87% · 驱逐 953 键</title></rect><rect x="307.229" width="12.048" height="160" fill="transparent"><title>27 GiB · 外池命中率 88.87% · 驱逐 934 键</title></rect><rect x="319.277" width="12.048" height="160" fill="transparent"><title>28 GiB · 外池命中率 88.87% · 驱逐 935 键</title></rect><rect x="331.325" width="12.048" height="160" fill="transparent"><title>29 GiB · 外池命中率 88.87% · 驱逐 900 键</title></rect><rect x="343.373" width="12.048" height="160" fill="transparent"><title>30 GiB · 外池命中率 88.87% · 驱逐 900 键</title></rect><rect x="355.422" width="12.048" height="160" fill="transparent"><title>31 GiB · 外池命中率 88.87% · 驱逐 900 键</title></rect><rect x="367.470" width="12.048" height="160" fill="transparent"><title>32 GiB · 外池命中率 88.87% · 驱逐 901 键</title></rect><rect x="379.518" width="12.048" height="160" fill="transparent"><title>33 GiB · 外池命中率 88.87% · 驱逐 847 键</title></rect><rect x="391.566" width="12.048" height="160" fill="transparent"><title>34 GiB · 外池命中率 88.87% · 驱逐 848 键</title></rect><rect x="403.614" width="12.048" height="160" fill="transparent"><title>35 GiB · 外池命中率 88.87% · 驱逐 838 键</title></rect><rect x="415.663" width="12.048" height="160" fill="transparent"><title>36 GiB · 外池命中率 88.87% · 驱逐 839 键</title></rect><rect x="427.711" width="12.048" height="160" fill="transparent"><title>37 GiB · 外池命中率 88.87% · 驱逐 825 键</title></rect><rect x="439.759" width="12.048" height="160" fill="transparent"><title>38 GiB · 外池命中率 88.87% · 驱逐 750 键</title></rect><rect x="451.807" width="12.048" height="160" fill="transparent"><title>39 GiB · 外池命中率 88.87% · 驱逐 750 键</title></rect><rect x="463.855" width="12.048" height="160" fill="transparent"><title>40 GiB · 外池命中率 88.87% · 驱逐 750 键</title></rect><rect x="475.904" width="12.048" height="160" fill="transparent"><title>41 GiB · 外池命中率 88.87% · 驱逐 721 键</title></rect><rect x="487.952" width="12.048" height="160" fill="transparent"><title>42 GiB · 外池命中率 88.87% · 驱逐 722 键</title></rect><rect x="500.000" width="12.048" height="160" fill="transparent"><title>43 GiB · 外池命中率 88.87% · 驱逐 722 键</title></rect><rect x="512.048" width="12.048" height="160" fill="transparent"><title>44 GiB · 外池命中率 88.87% · 驱逐 678 键</title></rect><rect x="524.096" width="12.048" height="160" fill="transparent"><title>45 GiB · 外池命中率 88.87% · 驱逐 684 键</title></rect><rect x="536.145" width="12.048" height="160" fill="transparent"><title>46 GiB · 外池命中率 88.87% · 驱逐 630 键</title></rect><rect x="548.193" width="12.048" height="160" fill="transparent"><title>47 GiB · 外池命中率 88.87% · 驱逐 630 键</title></rect><rect x="560.241" width="12.048" height="160" fill="transparent"><title>48 GiB · 外池命中率 88.87% · 驱逐 630 键</title></rect><rect x="572.289" width="12.048" height="160" fill="transparent"><title>49 GiB · 外池命中率 88.87% · 驱逐 570 键</title></rect><rect x="584.337" width="12.048" height="160" fill="transparent"><title>50 GiB · 外池命中率 88.87% · 驱逐 571 键</title></rect><rect x="596.386" width="12.048" height="160" fill="transparent"><title>51 GiB · 外池命中率 88.87% · 驱逐 572 键</title></rect><rect x="608.434" width="12.048" height="160" fill="transparent"><title>52 GiB · 外池命中率 88.87% · 驱逐 597 键</title></rect><rect x="620.482" width="12.048" height="160" fill="transparent"><title>53 GiB · 外池命中率 88.87% · 驱逐 503 键</title></rect><rect x="632.530" width="12.048" height="160" fill="transparent"><title>54 GiB · 外池命中率 88.87% · 驱逐 504 键</title></rect><rect x="644.578" width="12.048" height="160" fill="transparent"><title>55 GiB · 外池命中率 88.87% · 驱逐 525 键</title></rect><rect x="656.627" width="12.048" height="160" fill="transparent"><title>56 GiB · 外池命中率 88.87% · 驱逐 525 键</title></rect><rect x="668.675" width="12.048" height="160" fill="transparent"><title>57 GiB · 外池命中率 88.87% · 驱逐 440 键</title></rect><rect x="680.723" width="12.048" height="160" fill="transparent"><title>58 GiB · 外池命中率 88.87% · 驱逐 440 键</title></rect><rect x="692.771" width="12.048" height="160" fill="transparent"><title>59 GiB · 外池命中率 88.87% · 驱逐 441 键</title></rect><rect x="704.819" width="12.048" height="160" fill="transparent"><title>60 GiB · 外池命中率 88.87% · 驱逐 457 键</title></rect><rect x="716.867" width="12.048" height="160" fill="transparent"><title>61 GiB · 外池命中率 88.87% · 驱逐 462 键</title></rect><rect x="728.916" width="12.048" height="160" fill="transparent"><title>62 GiB · 外池命中率 88.87% · 驱逐 463 键</title></rect><rect x="740.964" width="12.048" height="160" fill="transparent"><title>63 GiB · 外池命中率 88.87% · 驱逐 359 键</title></rect><rect x="753.012" width="12.048" height="160" fill="transparent"><title>64 GiB · 外池命中率 88.87% · 驱逐 360 键</title></rect><rect x="765.060" width="12.048" height="160" fill="transparent"><title>65 GiB · 外池命中率 88.87% · 驱逐 375 键</title></rect><rect x="777.108" width="12.048" height="160" fill="transparent"><title>66 GiB · 外池命中率 88.87% · 驱逐 375 键</title></rect><rect x="789.157" width="12.048" height="160" fill="transparent"><title>67 GiB · 外池命中率 88.87% · 驱逐 375 键</title></rect><rect x="801.205" width="12.048" height="160" fill="transparent"><title>68 GiB · 外池命中率 88.87% · 驱逐 381 键</title></rect><rect x="813.253" width="12.048" height="160" fill="transparent"><title>69 GiB · 外池命中率 88.87% · 驱逐 262 键</title></rect><rect x="825.301" width="12.048" height="160" fill="transparent"><title>70 GiB · 外池命中率 88.87% · 驱逐 262 键</title></rect><rect x="837.349" width="12.048" height="160" fill="transparent"><title>71 GiB · 外池命中率 88.87% · 驱逐 268 键</title></rect><rect x="849.398" width="12.048" height="160" fill="transparent"><title>72 GiB · 外池命中率 88.87% · 驱逐 269 键</title></rect><rect x="861.446" width="12.048" height="160" fill="transparent"><title>73 GiB · 外池命中率 88.87% · 驱逐 280 键</title></rect><rect x="873.494" width="12.048" height="160" fill="transparent"><title>74 GiB · 外池命中率 88.87% · 驱逐 280 键</title></rect><rect x="885.542" width="12.048" height="160" fill="transparent"><title>75 GiB · 外池命中率 88.87% · 驱逐 280 键</title></rect><rect x="897.590" width="12.048" height="160" fill="transparent"><title>76 GiB · 外池命中率 88.87% · 驱逐 140 键</title></rect><rect x="909.639" width="12.048" height="160" fill="transparent"><title>77 GiB · 外池命中率 88.87% · 驱逐 146 键</title></rect><rect x="921.687" width="12.048" height="160" fill="transparent"><title>78 GiB · 外池命中率 88.87% · 驱逐 147 键</title></rect><rect x="933.735" width="12.048" height="160" fill="transparent"><title>79 GiB · 外池命中率 88.87% · 驱逐 147 键</title></rect><rect x="945.783" width="12.048" height="160" fill="transparent"><title>80 GiB · 外池命中率 88.87% · 驱逐 148 键</title></rect><rect x="957.831" width="12.048" height="160" fill="transparent"><title>81 GiB · 外池命中率 88.87% · 驱逐 154 键</title></rect><rect x="969.880" width="12.048" height="160" fill="transparent"><title>82 GiB · 外池命中率 88.87% · 驱逐 155 键</title></rect><rect x="981.928" width="12.048" height="160" fill="transparent"><title>83 GiB · 外池命中率 88.87% · 驱逐 155 键</title></rect><rect x="993.976" width="6.024" height="160" fill="transparent"><title>84 GiB · 外池命中率 88.87% · 驱逐 0 键</title></rect>
+          </svg>
+          <div class="rp-x"><span style="left:0.000%">1</span><span style="left:25.301%">22</span><span style="left:50.602%">43</span><span style="left:74.699%">63</span><span style="left:100.000%">84</span></div>
+        </div>
+        <div class="rp-caption">外池 DRAM 总量（GiB）</div><p>无限容量时外池命中 <b>14,909,440 token</b>。 已测可用档中，<b>6 GiB</b> 首次出现外池命中。 本次扫描中，<b>7 GiB</b> 是达到理论最高命中率的首个可用档位。</p><details class="rp-audit"><summary>逐档明细 · 命中变化、驱逐和写入失败</summary>
+      <div class="scroll"><table><thead><tr><th>外池容量</th><td>结果</td><td>HBM 命中</td>
+      <td>外池命中</td><td>综合复用</td><td>外池 token</td><td>较前档增加</td>
+      <td>读键</td><td>写键</td><td>驱逐</td><td>写失败</td><td>峰值 GiB</td></tr></thead>
+      <tbody><tr class=""><th>无限容量</th>
+          <td>参照</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>—</td>
+          <td>8,448</td><td>1,280</td><td>0</td>
+          <td>0</td><td>75.464</td></tr><tr class=""><th>当前 128 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>—</td>
+          <td>8,448</td><td>1,280</td><td>0</td>
+          <td>0</td><td>75.464</td></tr><tr class=""><th>1 GiB</th>
+          <td>预热写入失败</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>—</td>
+          <td>0</td><td>8,606</td><td>8,602</td>
+          <td>2,808</td><td>1.000</td></tr><tr class=""><th>2 GiB</th>
+          <td>预热写入失败</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>+0</td>
+          <td>0</td><td>9,513</td><td>9,512</td>
+          <td>1,855</td><td>2.000</td></tr><tr class=""><th>3 GiB</th>
+          <td>预热写入失败</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>+0</td>
+          <td>0</td><td>11,170</td><td>11,170</td>
+          <td>34</td><td>3.000</td></tr><tr class=""><th>4 GiB</th>
+          <td>—</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>+0</td>
+          <td>0</td><td>10,935</td><td>10,932</td>
+          <td>0</td><td>3.969</td></tr><tr class=""><th>5 GiB</th>
+          <td>—</td><td>0.00%</td><td>0.00%</td>
+          <td>0.00%</td>
+          <td>0</td><td>+0</td>
+          <td>0</td><td>10,643</td><td>10,638</td>
+          <td>0</td><td>4.877</td></tr><tr class=""><th>6 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.17%</td>
+          <td>88.17%</td>
+          <td>14,792,960</td><td>+14,792,960</td>
+          <td>8,382</td><td>1,408</td><td>1,400</td>
+          <td>0</td><td>5.838</td></tr><tr class=""><th>7 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+116,480</td>
+          <td>8,448</td><td>1,280</td><td>1,258</td>
+          <td>0</td><td>6.668</td></tr><tr class=""><th>8 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,238</td>
+          <td>0</td><td>7.499</td></tr><tr class=""><th>9 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,224</td>
+          <td>0</td><td>8.457</td></tr><tr class=""><th>10 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,220</td>
+          <td>0</td><td>9.287</td></tr><tr class=""><th>11 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,200</td>
+          <td>0</td><td>10.118</td></tr><tr class=""><th>12 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,175</td>
+          <td>0</td><td>10.949</td></tr><tr class=""><th>13 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,170</td>
+          <td>0</td><td>12.056</td></tr><tr class=""><th>14 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,141</td>
+          <td>0</td><td>12.887</td></tr><tr class=""><th>15 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,142</td>
+          <td>0</td><td>13.718</td></tr><tr class=""><th>16 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,118</td>
+          <td>0</td><td>14.698</td></tr><tr class=""><th>17 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,088</td>
+          <td>0</td><td>15.656</td></tr><tr class=""><th>18 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,089</td>
+          <td>0</td><td>16.486</td></tr><tr class=""><th>19 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,080</td>
+          <td>0</td><td>17.317</td></tr><tr class=""><th>20 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,040</td>
+          <td>0</td><td>18.148</td></tr><tr class=""><th>21 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,035</td>
+          <td>0</td><td>19.255</td></tr><tr class=""><th>22 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,035</td>
+          <td>0</td><td>20.086</td></tr><tr class=""><th>23 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>991</td>
+          <td>0</td><td>20.917</td></tr><tr class=""><th>24 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>997</td>
+          <td>0</td><td>21.940</td></tr><tr class=""><th>25 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>1,003</td>
+          <td>0</td><td>22.855</td></tr><tr class=""><th>26 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>953</td>
+          <td>0</td><td>23.686</td></tr><tr class=""><th>27 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>934</td>
+          <td>0</td><td>24.624</td></tr><tr class=""><th>28 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>935</td>
+          <td>0</td><td>25.347</td></tr><tr class=""><th>29 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>900</td>
+          <td>0</td><td>26.455</td></tr><tr class=""><th>30 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>900</td>
+          <td>0</td><td>27.285</td></tr><tr class=""><th>31 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>900</td>
+          <td>0</td><td>28.116</td></tr><tr class=""><th>32 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>901</td>
+          <td>0</td><td>29.181</td></tr><tr class=""><th>33 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>847</td>
+          <td>0</td><td>30.054</td></tr><tr class=""><th>34 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>848</td>
+          <td>0</td><td>30.885</td></tr><tr class=""><th>35 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>838</td>
+          <td>0</td><td>31.865</td></tr><tr class=""><th>36 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>839</td>
+          <td>0</td><td>32.654</td></tr><tr class=""><th>37 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>825</td>
+          <td>0</td><td>33.654</td></tr><tr class=""><th>38 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>750</td>
+          <td>0</td><td>34.484</td></tr><tr class=""><th>39 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>750</td>
+          <td>0</td><td>35.315</td></tr><tr class=""><th>40 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>750</td>
+          <td>0</td><td>36.146</td></tr><tr class=""><th>41 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>721</td>
+          <td>0</td><td>37.253</td></tr><tr class=""><th>42 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>722</td>
+          <td>0</td><td>38.084</td></tr><tr class=""><th>43 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>722</td>
+          <td>0</td><td>38.915</td></tr><tr class=""><th>44 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>678</td>
+          <td>0</td><td>39.895</td></tr><tr class=""><th>45 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>684</td>
+          <td>0</td><td>40.853</td></tr><tr class=""><th>46 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>630</td>
+          <td>0</td><td>41.683</td></tr><tr class=""><th>47 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>630</td>
+          <td>0</td><td>42.514</td></tr><tr class=""><th>48 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>630</td>
+          <td>0</td><td>43.345</td></tr><tr class=""><th>49 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>570</td>
+          <td>0</td><td>44.452</td></tr><tr class=""><th>50 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>571</td>
+          <td>0</td><td>45.283</td></tr><tr class=""><th>51 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>572</td>
+          <td>0</td><td>46.114</td></tr><tr class=""><th>52 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>597</td>
+          <td>0</td><td>47.137</td></tr><tr class=""><th>53 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>503</td>
+          <td>0</td><td>48.052</td></tr><tr class=""><th>54 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>504</td>
+          <td>0</td><td>48.883</td></tr><tr class=""><th>55 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>525</td>
+          <td>0</td><td>49.713</td></tr><tr class=""><th>56 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>525</td>
+          <td>0</td><td>50.544</td></tr><tr class=""><th>57 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>440</td>
+          <td>0</td><td>51.652</td></tr><tr class=""><th>58 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>440</td>
+          <td>0</td><td>52.482</td></tr><tr class=""><th>59 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>441</td>
+          <td>0</td><td>53.313</td></tr><tr class=""><th>60 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>457</td>
+          <td>0</td><td>54.336</td></tr><tr class=""><th>61 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>462</td>
+          <td>0</td><td>55.251</td></tr><tr class=""><th>62 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>463</td>
+          <td>0</td><td>56.082</td></tr><tr class=""><th>63 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>359</td>
+          <td>0</td><td>57.020</td></tr><tr class=""><th>64 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>360</td>
+          <td>0</td><td>57.743</td></tr><tr class=""><th>65 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>375</td>
+          <td>0</td><td>58.851</td></tr><tr class=""><th>66 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>375</td>
+          <td>0</td><td>59.681</td></tr><tr class=""><th>67 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>375</td>
+          <td>0</td><td>60.512</td></tr><tr class=""><th>68 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>381</td>
+          <td>0</td><td>61.577</td></tr><tr class=""><th>69 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>262</td>
+          <td>0</td><td>62.450</td></tr><tr class=""><th>70 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>262</td>
+          <td>0</td><td>63.281</td></tr><tr class=""><th>71 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>268</td>
+          <td>0</td><td>64.262</td></tr><tr class=""><th>72 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>269</td>
+          <td>0</td><td>65.050</td></tr><tr class=""><th>73 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>280</td>
+          <td>0</td><td>66.050</td></tr><tr class=""><th>74 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>280</td>
+          <td>0</td><td>66.880</td></tr><tr class=""><th>75 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>280</td>
+          <td>0</td><td>67.711</td></tr><tr class=""><th>76 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>140</td>
+          <td>0</td><td>68.542</td></tr><tr class=""><th>77 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>146</td>
+          <td>0</td><td>69.649</td></tr><tr class=""><th>78 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>147</td>
+          <td>0</td><td>70.480</td></tr><tr class=""><th>79 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>147</td>
+          <td>0</td><td>71.311</td></tr><tr class=""><th>80 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>148</td>
+          <td>0</td><td>72.141</td></tr><tr class=""><th>81 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>154</td>
+          <td>0</td><td>73.249</td></tr><tr class=""><th>82 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>155</td>
+          <td>0</td><td>74.080</td></tr><tr class=""><th>83 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>155</td>
+          <td>0</td><td>74.910</td></tr><tr class=""><th>84 GiB</th>
+          <td>—</td><td>0.00%</td><td>88.87%</td>
+          <td>88.87%</td>
+          <td>14,909,440</td><td>+0</td>
+          <td>8,448</td><td>1,280</td><td>0</td>
+          <td>0</td><td>75.464</td></tr></tbody></table></div>
+      <p>读写与驱逐只统计计分请求，峰值覆盖全程。破折号表示该值不适用。命中率按 token 统计，读写和驱逐按键计数。</p>
+    </details>
+    </section><section class="panel block rp-panel">
+      <div class="row"><h2>理论最高命中率怎么算</h2><span class="index">外池 · 按 token 计</span></div>
+      <p>按相同的请求顺序、预热方式和保存策略，将外池容量设为无限后再回放一次。</p><ol class="rp-math"><li><b>额外预热</b><span>1 组 × 1 条 × 117,964 token = 117,964 token。只更新缓存，正式请求仍有 128 条。</span></li><li><b>共享前缀</b><span>131,072 × 90% 向下取整得 117,964 token，含 65 个完整块，每块 1,792 token。</span></li><li><b>状态位置</b><span>每轮共享 8,192 token，单条长输入每轮最多推进 4 个整块。新请求使用本轮剩余预算，保存位置随调度变化。预热短请求在第 65 块留下末次完整状态。</span></li><li><b>外池命中</b><span>128 条 × 65 块 × 1,792 token = 14,909,440 token。</span></li><li><b>计分输入</b><span>128 × 131,072 = 16,777,216 token。</span></li><li><b>理论最高命中率</b><span>14,909,440 ÷ 16,777,216 = 88.87%。</span></li></ol>
+    </section><section class="panel block rp-panel sc-panel" data-schedule aria-label="单 P 调度过程">
+      <div class="row"><h2>单 P 调度过程</h2><span class="index">128 GiB · 模拟轨迹</span></div>
+      <p>预热并发 1，正式并发 32，每轮预算 8,192 token。
+        并发窗口包含排队和运行中的请求。本档正式回放每轮最多推进 <b>2</b> 条请求。
+        S 表示调度轮次，预热与正式分别从 S1 开始。</p>
+
+      <template data-sc-data>{"R":[{"request":1,"group":1,"arrive_step":1,"probe_step":1,"admit_step":1,"finish_step":3,"probes":1,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":2,"group":1,"arrive_step":1,"probe_step":1,"admit_step":3,"finish_step":5,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":3,"group":1,"arrive_step":1,"probe_step":3,"admit_step":5,"finish_step":7,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":4,"group":1,"arrive_step":1,"probe_step":5,"admit_step":7,"finish_step":9,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":5,"group":1,"arrive_step":1,"probe_step":7,"admit_step":9,"finish_step":11,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":6,"group":1,"arrive_step":1,"probe_step":9,"admit_step":11,"finish_step":13,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":7,"group":1,"arrive_step":1,"probe_step":11,"admit_step":13,"finish_step":15,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":8,"group":1,"arrive_step":1,"probe_step":13,"admit_step":15,"finish_step":17,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":9,"group":1,"arrive_step":1,"probe_step":15,"admit_step":17,"finish_step":19,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":10,"group":1,"arrive_step":1,"probe_step":17,"admit_step":19,"finish_step":21,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":11,"group":1,"arrive_step":1,"probe_step":19,"admit_step":21,"finish_step":23,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":12,"group":1,"arrive_step":1,"probe_step":21,"admit_step":23,"finish_step":25,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":13,"group":1,"arrive_step":1,"probe_step":23,"admit_step":25,"finish_step":27,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":14,"group":1,"arrive_step":1,"probe_step":25,"admit_step":27,"finish_step":29,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":15,"group":1,"arrive_step":1,"probe_step":27,"admit_step":29,"finish_step":31,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":16,"group":1,"arrive_step":1,"probe_step":29,"admit_step":31,"finish_step":33,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":17,"group":1,"arrive_step":1,"probe_step":31,"admit_step":33,"finish_step":35,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":18,"group":1,"arrive_step":1,"probe_step":33,"admit_step":35,"finish_step":37,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":19,"group":1,"arrive_step":1,"probe_step":35,"admit_step":37,"finish_step":39,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":20,"group":1,"arrive_step":1,"probe_step":37,"admit_step":39,"finish_step":41,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":21,"group":1,"arrive_step":1,"probe_step":39,"admit_step":41,"finish_step":43,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":22,"group":1,"arrive_step":1,"probe_step":41,"admit_step":43,"finish_step":45,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":23,"group":1,"arrive_step":1,"probe_step":43,"admit_step":45,"finish_step":47,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":24,"group":1,"arrive_step":1,"probe_step":45,"admit_step":47,"finish_step":49,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":25,"group":1,"arrive_step":1,"probe_step":47,"admit_step":49,"finish_step":51,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":26,"group":1,"arrive_step":1,"probe_step":49,"admit_step":51,"finish_step":53,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":27,"group":1,"arrive_step":1,"probe_step":51,"admit_step":53,"finish_step":55,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":28,"group":1,"arrive_step":1,"probe_step":53,"admit_step":55,"finish_step":57,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":29,"group":1,"arrive_step":1,"probe_step":55,"admit_step":57,"finish_step":59,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":30,"group":1,"arrive_step":1,"probe_step":57,"admit_step":59,"finish_step":61,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":31,"group":1,"arrive_step":1,"probe_step":59,"admit_step":61,"finish_step":63,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":32,"group":1,"arrive_step":1,"probe_step":61,"admit_step":63,"finish_step":65,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":33,"group":1,"arrive_step":4,"probe_step":63,"admit_step":65,"finish_step":67,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":34,"group":1,"arrive_step":6,"probe_step":65,"admit_step":67,"finish_step":69,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":35,"group":1,"arrive_step":8,"probe_step":67,"admit_step":69,"finish_step":71,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":36,"group":1,"arrive_step":10,"probe_step":69,"admit_step":71,"finish_step":73,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":37,"group":1,"arrive_step":12,"probe_step":71,"admit_step":73,"finish_step":75,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":38,"group":1,"arrive_step":14,"probe_step":73,"admit_step":75,"finish_step":77,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":39,"group":1,"arrive_step":16,"probe_step":75,"admit_step":77,"finish_step":79,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":40,"group":1,"arrive_step":18,"probe_step":77,"admit_step":79,"finish_step":81,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":41,"group":1,"arrive_step":20,"probe_step":79,"admit_step":81,"finish_step":83,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":42,"group":1,"arrive_step":22,"probe_step":81,"admit_step":83,"finish_step":85,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":43,"group":1,"arrive_step":24,"probe_step":83,"admit_step":85,"finish_step":87,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":44,"group":1,"arrive_step":26,"probe_step":85,"admit_step":87,"finish_step":89,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":45,"group":1,"arrive_step":28,"probe_step":87,"admit_step":89,"finish_step":91,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":46,"group":1,"arrive_step":30,"probe_step":89,"admit_step":91,"finish_step":93,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":47,"group":1,"arrive_step":32,"probe_step":91,"admit_step":93,"finish_step":95,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":48,"group":1,"arrive_step":34,"probe_step":93,"admit_step":95,"finish_step":97,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":49,"group":1,"arrive_step":36,"probe_step":95,"admit_step":97,"finish_step":99,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":50,"group":1,"arrive_step":38,"probe_step":97,"admit_step":99,"finish_step":101,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":51,"group":1,"arrive_step":40,"probe_step":99,"admit_step":101,"finish_step":103,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":52,"group":1,"arrive_step":42,"probe_step":101,"admit_step":103,"finish_step":105,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":53,"group":1,"arrive_step":44,"probe_step":103,"admit_step":105,"finish_step":107,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":54,"group":1,"arrive_step":46,"probe_step":105,"admit_step":107,"finish_step":109,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":55,"group":1,"arrive_step":48,"probe_step":107,"admit_step":109,"finish_step":111,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":56,"group":1,"arrive_step":50,"probe_step":109,"admit_step":111,"finish_step":113,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":57,"group":1,"arrive_step":52,"probe_step":111,"admit_step":113,"finish_step":115,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":58,"group":1,"arrive_step":54,"probe_step":113,"admit_step":115,"finish_step":117,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":59,"group":1,"arrive_step":56,"probe_step":115,"admit_step":117,"finish_step":119,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":60,"group":1,"arrive_step":58,"probe_step":117,"admit_step":119,"finish_step":121,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":61,"group":1,"arrive_step":60,"probe_step":119,"admit_step":121,"finish_step":123,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":62,"group":1,"arrive_step":62,"probe_step":121,"admit_step":123,"finish_step":125,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":63,"group":1,"arrive_step":64,"probe_step":123,"admit_step":125,"finish_step":127,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":64,"group":1,"arrive_step":66,"probe_step":125,"admit_step":127,"finish_step":129,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":65,"group":1,"arrive_step":68,"probe_step":127,"admit_step":129,"finish_step":131,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":66,"group":1,"arrive_step":70,"probe_step":129,"admit_step":131,"finish_step":133,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":67,"group":1,"arrive_step":72,"probe_step":131,"admit_step":133,"finish_step":135,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":68,"group":1,"arrive_step":74,"probe_step":133,"admit_step":135,"finish_step":137,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":69,"group":1,"arrive_step":76,"probe_step":135,"admit_step":137,"finish_step":139,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":70,"group":1,"arrive_step":78,"probe_step":137,"admit_step":139,"finish_step":141,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":71,"group":1,"arrive_step":80,"probe_step":139,"admit_step":141,"finish_step":143,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":72,"group":1,"arrive_step":82,"probe_step":141,"admit_step":143,"finish_step":145,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":73,"group":1,"arrive_step":84,"probe_step":143,"admit_step":145,"finish_step":147,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":74,"group":1,"arrive_step":86,"probe_step":145,"admit_step":147,"finish_step":149,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":75,"group":1,"arrive_step":88,"probe_step":147,"admit_step":149,"finish_step":151,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":76,"group":1,"arrive_step":90,"probe_step":149,"admit_step":151,"finish_step":153,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":77,"group":1,"arrive_step":92,"probe_step":151,"admit_step":153,"finish_step":155,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":78,"group":1,"arrive_step":94,"probe_step":153,"admit_step":155,"finish_step":157,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":79,"group":1,"arrive_step":96,"probe_step":155,"admit_step":157,"finish_step":159,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":80,"group":1,"arrive_step":98,"probe_step":157,"admit_step":159,"finish_step":161,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":81,"group":1,"arrive_step":100,"probe_step":159,"admit_step":161,"finish_step":163,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":82,"group":1,"arrive_step":102,"probe_step":161,"admit_step":163,"finish_step":165,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":83,"group":1,"arrive_step":104,"probe_step":163,"admit_step":165,"finish_step":167,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":84,"group":1,"arrive_step":106,"probe_step":165,"admit_step":167,"finish_step":169,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":85,"group":1,"arrive_step":108,"probe_step":167,"admit_step":169,"finish_step":171,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":86,"group":1,"arrive_step":110,"probe_step":169,"admit_step":171,"finish_step":173,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":87,"group":1,"arrive_step":112,"probe_step":171,"admit_step":173,"finish_step":175,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":88,"group":1,"arrive_step":114,"probe_step":173,"admit_step":175,"finish_step":177,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":89,"group":1,"arrive_step":116,"probe_step":175,"admit_step":177,"finish_step":179,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":90,"group":1,"arrive_step":118,"probe_step":177,"admit_step":179,"finish_step":181,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":91,"group":1,"arrive_step":120,"probe_step":179,"admit_step":181,"finish_step":183,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":92,"group":1,"arrive_step":122,"probe_step":181,"admit_step":183,"finish_step":185,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":93,"group":1,"arrive_step":124,"probe_step":183,"admit_step":185,"finish_step":187,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":94,"group":1,"arrive_step":126,"probe_step":185,"admit_step":187,"finish_step":189,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":95,"group":1,"arrive_step":128,"probe_step":187,"admit_step":189,"finish_step":191,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":96,"group":1,"arrive_step":130,"probe_step":189,"admit_step":191,"finish_step":193,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":97,"group":1,"arrive_step":132,"probe_step":191,"admit_step":193,"finish_step":195,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":98,"group":1,"arrive_step":134,"probe_step":193,"admit_step":195,"finish_step":197,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":99,"group":1,"arrive_step":136,"probe_step":195,"admit_step":197,"finish_step":199,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":100,"group":1,"arrive_step":138,"probe_step":197,"admit_step":199,"finish_step":201,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":101,"group":1,"arrive_step":140,"probe_step":199,"admit_step":201,"finish_step":203,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":102,"group":1,"arrive_step":142,"probe_step":201,"admit_step":203,"finish_step":205,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":103,"group":1,"arrive_step":144,"probe_step":203,"admit_step":205,"finish_step":207,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":104,"group":1,"arrive_step":146,"probe_step":205,"admit_step":207,"finish_step":209,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":105,"group":1,"arrive_step":148,"probe_step":207,"admit_step":209,"finish_step":211,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":106,"group":1,"arrive_step":150,"probe_step":209,"admit_step":211,"finish_step":213,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":107,"group":1,"arrive_step":152,"probe_step":211,"admit_step":213,"finish_step":215,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":108,"group":1,"arrive_step":154,"probe_step":213,"admit_step":215,"finish_step":217,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":109,"group":1,"arrive_step":156,"probe_step":215,"admit_step":217,"finish_step":219,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":110,"group":1,"arrive_step":158,"probe_step":217,"admit_step":219,"finish_step":221,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":111,"group":1,"arrive_step":160,"probe_step":219,"admit_step":221,"finish_step":223,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":112,"group":1,"arrive_step":162,"probe_step":221,"admit_step":223,"finish_step":225,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":113,"group":1,"arrive_step":164,"probe_step":223,"admit_step":225,"finish_step":227,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":114,"group":1,"arrive_step":166,"probe_step":225,"admit_step":227,"finish_step":229,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":115,"group":1,"arrive_step":168,"probe_step":227,"admit_step":229,"finish_step":231,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":116,"group":1,"arrive_step":170,"probe_step":229,"admit_step":231,"finish_step":233,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":117,"group":1,"arrive_step":172,"probe_step":231,"admit_step":233,"finish_step":235,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":118,"group":1,"arrive_step":174,"probe_step":233,"admit_step":235,"finish_step":237,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":119,"group":1,"arrive_step":176,"probe_step":235,"admit_step":237,"finish_step":239,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":120,"group":1,"arrive_step":178,"probe_step":237,"admit_step":239,"finish_step":241,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":121,"group":1,"arrive_step":180,"probe_step":239,"admit_step":241,"finish_step":243,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":122,"group":1,"arrive_step":182,"probe_step":241,"admit_step":243,"finish_step":245,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":123,"group":1,"arrive_step":184,"probe_step":243,"admit_step":245,"finish_step":247,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":124,"group":1,"arrive_step":186,"probe_step":245,"admit_step":247,"finish_step":249,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":125,"group":1,"arrive_step":188,"probe_step":247,"admit_step":249,"finish_step":251,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":126,"group":1,"arrive_step":190,"probe_step":249,"admit_step":251,"finish_step":253,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":127,"group":1,"arrive_step":192,"probe_step":251,"admit_step":253,"finish_step":255,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592},{"request":128,"group":1,"arrive_step":194,"probe_step":253,"admit_step":255,"finish_step":257,"probes":3,"lost_step":null,"lost_phase":null,"reason":"外池恢复","external_tokens":116480,"hbm_tokens":0,"computed_tokens":14592}],"W":[{"request":1,"group":1,"arrive_step":1,"probe_step":1,"admit_step":1,"finish_step":18,"probes":1,"lost_step":null,"lost_phase":null,"reason":"首次访问","external_tokens":0,"hbm_tokens":0,"computed_tokens":117964}],"steps":[["W",1,297308160,0,[],7168,0,1,[1,1,[[1,7168]],0,5,0,0]],["W",2,594616320,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",3,891924480,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",4,1189232640,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",5,1486540800,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",6,1783848960,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",7,2081157120,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",8,2378465280,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",9,2675773440,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",10,2973081600,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",11,3270389760,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",12,3567697920,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",13,3865006080,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",14,4162314240,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",15,4459622400,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",16,4756930560,0,[],7168,0,1,[0,0,[[1,7168]],0,5,5,0]],["W",17,4917989376,0,[],1792,0,1,[0,0,[[1,1792]],0,2,5,0]],["W",18,4917989376,0,[],1484,0,1,[0,0,[[1,1484]],0,0,2,0]],["R",1,5215297536,0,[],7168,31,1,[1,2,[[1,7168]],66,5,0,0]],["R",2,5512605696,0,[],7168,31,1,[2,2,[[1,7168]],0,5,5,0]],["R",3,5809913856,0,[],7424,30,2,[2,3,[[1,256],[2,7168]],66,5,5,0]],["R",4,6107222016,0,[],7168,31,1,[3,3,[[2,7168]],0,5,5,0]],["R",5,6404530176,0,[],7424,30,2,[3,4,[[2,256],[3,7168]],66,5,5,0]],["R",6,6701838336,0,[],7168,31,1,[4,4,[[3,7168]],0,5,5,0]],["R",7,6999146496,0,[],7424,30,2,[4,5,[[3,256],[4,7168]],66,5,5,0]],["R",8,7296454656,0,[],7168,31,1,[5,5,[[4,7168]],0,5,5,0]],["R",9,7593762816,0,[],7424,30,2,[5,6,[[4,256],[5,7168]],66,5,5,0]],["R",10,7891070976,0,[],7168,31,1,[6,6,[[5,7168]],0,5,5,0]],["R",11,8188379136,0,[],7424,30,2,[6,7,[[5,256],[6,7168]],66,5,5,0]],["R",12,8485687296,0,[],7168,31,1,[7,7,[[6,7168]],0,5,5,0]],["R",13,8782995456,0,[],7424,30,2,[7,8,[[6,256],[7,7168]],66,5,5,0]],["R",14,9080303616,0,[],7168,31,1,[8,8,[[7,7168]],0,5,5,0]],["R",15,9377611776,0,[],7424,30,2,[8,9,[[7,256],[8,7168]],66,5,5,0]],["R",16,9674919936,0,[],7168,31,1,[9,9,[[8,7168]],0,5,5,0]],["R",17,9972228096,0,[],7424,30,2,[9,10,[[8,256],[9,7168]],66,5,5,0]],["R",18,10269536256,0,[],7168,31,1,[10,10,[[9,7168]],0,5,5,0]],["R",19,10566844416,0,[],7424,30,2,[10,11,[[9,256],[10,7168]],66,5,5,0]],["R",20,10864152576,0,[],7168,31,1,[11,11,[[10,7168]],0,5,5,0]],["R",21,11161460736,0,[],7424,30,2,[11,12,[[10,256],[11,7168]],66,5,5,0]],["R",22,11458768896,0,[],7168,31,1,[12,12,[[11,7168]],0,5,5,0]],["R",23,11756077056,0,[],7424,30,2,[12,13,[[11,256],[12,7168]],66,5,5,0]],["R",24,12053385216,0,[],7168,31,1,[13,13,[[12,7168]],0,5,5,0]],["R",25,12350693376,0,[],7424,30,2,[13,14,[[12,256],[13,7168]],66,5,5,0]],["R",26,12648001536,0,[],7168,31,1,[14,14,[[13,7168]],0,5,5,0]],["R",27,12945309696,0,[],7424,30,2,[14,15,[[13,256],[14,7168]],66,5,5,0]],["R",28,13242617856,0,[],7168,31,1,[15,15,[[14,7168]],0,5,5,0]],["R",29,13539926016,0,[],7424,30,2,[15,16,[[14,256],[15,7168]],66,5,5,0]],["R",30,13837234176,0,[],7168,31,1,[16,16,[[15,7168]],0,5,5,0]],["R",31,14134542336,0,[],7424,30,2,[16,17,[[15,256],[16,7168]],66,5,5,0]],["R",32,14431850496,0,[],7168,31,1,[17,17,[[16,7168]],0,5,5,0]],["R",33,14729158656,0,[],7424,30,2,[17,18,[[16,256],[17,7168]],66,5,5,0]],["R",34,15026466816,0,[],7168,31,1,[18,18,[[17,7168]],0,5,5,0]],["R",35,15323774976,0,[],7424,30,2,[18,19,[[17,256],[18,7168]],66,5,5,0]],["R",36,15621083136,0,[],7168,31,1,[19,19,[[18,7168]],0,5,5,0]],["R",37,15918391296,0,[],7424,30,2,[19,20,[[18,256],[19,7168]],66,5,5,0]],["R",38,16215699456,0,[],7168,31,1,[20,20,[[19,7168]],0,5,5,0]],["R",39,16513007616,0,[],7424,30,2,[20,21,[[19,256],[20,7168]],66,5,5,0]],["R",40,16810315776,0,[],7168,31,1,[21,21,[[20,7168]],0,5,5,0]],["R",41,17107623936,0,[],7424,30,2,[21,22,[[20,256],[21,7168]],66,5,5,0]],["R",42,17404932096,0,[],7168,31,1,[22,22,[[21,7168]],0,5,5,0]],["R",43,17702240256,0,[],7424,30,2,[22,23,[[21,256],[22,7168]],66,5,5,0]],["R",44,17999548416,0,[],7168,31,1,[23,23,[[22,7168]],0,5,5,0]],["R",45,18296856576,0,[],7424,30,2,[23,24,[[22,256],[23,7168]],66,5,5,0]],["R",46,18594164736,0,[],7168,31,1,[24,24,[[23,7168]],0,5,5,0]],["R",47,18891472896,0,[],7424,30,2,[24,25,[[23,256],[24,7168]],66,5,5,0]],["R",48,19188781056,0,[],7168,31,1,[25,25,[[24,7168]],0,5,5,0]],["R",49,19486089216,0,[],7424,30,2,[25,26,[[24,256],[25,7168]],66,5,5,0]],["R",50,19783397376,0,[],7168,31,1,[26,26,[[25,7168]],0,5,5,0]],["R",51,20080705536,0,[],7424,30,2,[26,27,[[25,256],[26,7168]],66,5,5,0]],["R",52,20378013696,0,[],7168,31,1,[27,27,[[26,7168]],0,5,5,0]],["R",53,20675321856,0,[],7424,30,2,[27,28,[[26,256],[27,7168]],66,5,5,0]],["R",54,20972630016,0,[],7168,31,1,[28,28,[[27,7168]],0,5,5,0]],["R",55,21269938176,0,[],7424,30,2,[28,29,[[27,256],[28,7168]],66,5,5,0]],["R",56,21567246336,0,[],7168,31,1,[29,29,[[28,7168]],0,5,5,0]],["R",57,21864554496,0,[],7424,30,2,[29,30,[[28,256],[29,7168]],66,5,5,0]],["R",58,22161862656,0,[],7168,31,1,[30,30,[[29,7168]],0,5,5,0]],["R",59,22459170816,0,[],7424,30,2,[30,31,[[29,256],[30,7168]],66,5,5,0]],["R",60,22756478976,0,[],7168,31,1,[31,31,[[30,7168]],0,5,5,0]],["R",61,23053787136,0,[],7424,30,2,[31,32,[[30,256],[31,7168]],66,5,5,0]],["R",62,23351095296,0,[],7168,31,1,[32,32,[[31,7168]],0,5,5,0]],["R",63,23648403456,0,[],7424,30,2,[32,33,[[31,256],[32,7168]],66,5,5,0]],["R",64,23945711616,0,[],7168,31,1,[33,33,[[32,7168]],0,5,5,0]],["R",65,24243019776,0,[],7424,30,2,[33,34,[[32,256],[33,7168]],66,5,5,0]],["R",66,24540327936,0,[],7168,31,1,[34,34,[[33,7168]],0,5,5,0]],["R",67,24837636096,0,[],7424,30,2,[34,35,[[33,256],[34,7168]],66,5,5,0]],["R",68,25134944256,0,[],7168,31,1,[35,35,[[34,7168]],0,5,5,0]],["R",69,25432252416,0,[],7424,30,2,[35,36,[[34,256],[35,7168]],66,5,5,0]],["R",70,25729560576,0,[],7168,31,1,[36,36,[[35,7168]],0,5,5,0]],["R",71,26026868736,0,[],7424,30,2,[36,37,[[35,256],[36,7168]],66,5,5,0]],["R",72,26324176896,0,[],7168,31,1,[37,37,[[36,7168]],0,5,5,0]],["R",73,26621485056,0,[],7424,30,2,[37,38,[[36,256],[37,7168]],66,5,5,0]],["R",74,26918793216,0,[],7168,31,1,[38,38,[[37,7168]],0,5,5,0]],["R",75,27216101376,0,[],7424,30,2,[38,39,[[37,256],[38,7168]],66,5,5,0]],["R",76,27513409536,0,[],7168,31,1,[39,39,[[38,7168]],0,5,5,0]],["R",77,27810717696,0,[],7424,30,2,[39,40,[[38,256],[39,7168]],66,5,5,0]],["R",78,28108025856,0,[],7168,31,1,[40,40,[[39,7168]],0,5,5,0]],["R",79,28405334016,0,[],7424,30,2,[40,41,[[39,256],[40,7168]],66,5,5,0]],["R",80,28702642176,0,[],7168,31,1,[41,41,[[40,7168]],0,5,5,0]],["R",81,28999950336,0,[],7424,30,2,[41,42,[[40,256],[41,7168]],66,5,5,0]],["R",82,29297258496,0,[],7168,31,1,[42,42,[[41,7168]],0,5,5,0]],["R",83,29594566656,0,[],7424,30,2,[42,43,[[41,256],[42,7168]],66,5,5,0]],["R",84,29891874816,0,[],7168,31,1,[43,43,[[42,7168]],0,5,5,0]],["R",85,30189182976,0,[],7424,30,2,[43,44,[[42,256],[43,7168]],66,5,5,0]],["R",86,30486491136,0,[],7168,31,1,[44,44,[[43,7168]],0,5,5,0]],["R",87,30783799296,0,[],7424,30,2,[44,45,[[43,256],[44,7168]],66,5,5,0]],["R",88,31081107456,0,[],7168,31,1,[45,45,[[44,7168]],0,5,5,0]],["R",89,31378415616,0,[],7424,30,2,[45,46,[[44,256],[45,7168]],66,5,5,0]],["R",90,31675723776,0,[],7168,31,1,[46,46,[[45,7168]],0,5,5,0]],["R",91,31973031936,0,[],7424,30,2,[46,47,[[45,256],[46,7168]],66,5,5,0]],["R",92,32270340096,0,[],7168,31,1,[47,47,[[46,7168]],0,5,5,0]],["R",93,32567648256,0,[],7424,30,2,[47,48,[[46,256],[47,7168]],66,5,5,0]],["R",94,32864956416,0,[],7168,31,1,[48,48,[[47,7168]],0,5,5,0]],["R",95,33162264576,0,[],7424,30,2,[48,49,[[47,256],[48,7168]],66,5,5,0]],["R",96,33459572736,0,[],7168,31,1,[49,49,[[48,7168]],0,5,5,0]],["R",97,33756880896,0,[],7424,30,2,[49,50,[[48,256],[49,7168]],66,5,5,0]],["R",98,34054189056,0,[],7168,31,1,[50,50,[[49,7168]],0,5,5,0]],["R",99,34351497216,0,[],7424,30,2,[50,51,[[49,256],[50,7168]],66,5,5,0]],["R",100,34648805376,0,[],7168,31,1,[51,51,[[50,7168]],0,5,5,0]],["R",101,34946113536,0,[],7424,30,2,[51,52,[[50,256],[51,7168]],66,5,5,0]],["R",102,35243421696,0,[],7168,31,1,[52,52,[[51,7168]],0,5,5,0]],["R",103,35540729856,0,[],7424,30,2,[52,53,[[51,256],[52,7168]],66,5,5,0]],["R",104,35838038016,0,[],7168,31,1,[53,53,[[52,7168]],0,5,5,0]],["R",105,36135346176,0,[],7424,30,2,[53,54,[[52,256],[53,7168]],66,5,5,0]],["R",106,36432654336,0,[],7168,31,1,[54,54,[[53,7168]],0,5,5,0]],["R",107,36729962496,0,[],7424,30,2,[54,55,[[53,256],[54,7168]],66,5,5,0]],["R",108,37027270656,0,[],7168,31,1,[55,55,[[54,7168]],0,5,5,0]],["R",109,37324578816,0,[],7424,30,2,[55,56,[[54,256],[55,7168]],66,5,5,0]],["R",110,37621886976,0,[],7168,31,1,[56,56,[[55,7168]],0,5,5,0]],["R",111,37919195136,0,[],7424,30,2,[56,57,[[55,256],[56,7168]],66,5,5,0]],["R",112,38216503296,0,[],7168,31,1,[57,57,[[56,7168]],0,5,5,0]],["R",113,38513811456,0,[],7424,30,2,[57,58,[[56,256],[57,7168]],66,5,5,0]],["R",114,38811119616,0,[],7168,31,1,[58,58,[[57,7168]],0,5,5,0]],["R",115,39108427776,0,[],7424,30,2,[58,59,[[57,256],[58,7168]],66,5,5,0]],["R",116,39405735936,0,[],7168,31,1,[59,59,[[58,7168]],0,5,5,0]],["R",117,39703044096,0,[],7424,30,2,[59,60,[[58,256],[59,7168]],66,5,5,0]],["R",118,40000352256,0,[],7168,31,1,[60,60,[[59,7168]],0,5,5,0]],["R",119,40297660416,0,[],7424,30,2,[60,61,[[59,256],[60,7168]],66,5,5,0]],["R",120,40594968576,0,[],7168,31,1,[61,61,[[60,7168]],0,5,5,0]],["R",121,40892276736,0,[],7424,30,2,[61,62,[[60,256],[61,7168]],66,5,5,0]],["R",122,41189584896,0,[],7168,31,1,[62,62,[[61,7168]],0,5,5,0]],["R",123,41486893056,0,[],7424,30,2,[62,63,[[61,256],[62,7168]],66,5,5,0]],["R",124,41784201216,0,[],7168,31,1,[63,63,[[62,7168]],0,5,5,0]],["R",125,42081509376,0,[],7424,30,2,[63,64,[[62,256],[63,7168]],66,5,5,0]],["R",126,42378817536,0,[],7168,31,1,[64,64,[[63,7168]],0,5,5,0]],["R",127,42676125696,0,[],7424,30,2,[64,65,[[63,256],[64,7168]],66,5,5,0]],["R",128,42973433856,0,[],7168,31,1,[65,65,[[64,7168]],0,5,5,0]],["R",129,43270742016,0,[],7424,30,2,[65,66,[[64,256],[65,7168]],66,5,5,0]],["R",130,43568050176,0,[],7168,31,1,[66,66,[[65,7168]],0,5,5,0]],["R",131,43865358336,0,[],7424,30,2,[66,67,[[65,256],[66,7168]],66,5,5,0]],["R",132,44162666496,0,[],7168,31,1,[67,67,[[66,7168]],0,5,5,0]],["R",133,44459974656,0,[],7424,30,2,[67,68,[[66,256],[67,7168]],66,5,5,0]],["R",134,44757282816,0,[],7168,31,1,[68,68,[[67,7168]],0,5,5,0]],["R",135,45054590976,0,[],7424,30,2,[68,69,[[67,256],[68,7168]],66,5,5,0]],["R",136,45351899136,0,[],7168,31,1,[69,69,[[68,7168]],0,5,5,0]],["R",137,45649207296,0,[],7424,30,2,[69,70,[[68,256],[69,7168]],66,5,5,0]],["R",138,45946515456,0,[],7168,31,1,[70,70,[[69,7168]],0,5,5,0]],["R",139,46243823616,0,[],7424,30,2,[70,71,[[69,256],[70,7168]],66,5,5,0]],["R",140,46541131776,0,[],7168,31,1,[71,71,[[70,7168]],0,5,5,0]],["R",141,46838439936,0,[],7424,30,2,[71,72,[[70,256],[71,7168]],66,5,5,0]],["R",142,47135748096,0,[],7168,31,1,[72,72,[[71,7168]],0,5,5,0]],["R",143,47433056256,0,[],7424,30,2,[72,73,[[71,256],[72,7168]],66,5,5,0]],["R",144,47730364416,0,[],7168,31,1,[73,73,[[72,7168]],0,5,5,0]],["R",145,48027672576,0,[],7424,30,2,[73,74,[[72,256],[73,7168]],66,5,5,0]],["R",146,48324980736,0,[],7168,31,1,[74,74,[[73,7168]],0,5,5,0]],["R",147,48622288896,0,[],7424,30,2,[74,75,[[73,256],[74,7168]],66,5,5,0]],["R",148,48919597056,0,[],7168,31,1,[75,75,[[74,7168]],0,5,5,0]],["R",149,49216905216,0,[],7424,30,2,[75,76,[[74,256],[75,7168]],66,5,5,0]],["R",150,49514213376,0,[],7168,31,1,[76,76,[[75,7168]],0,5,5,0]],["R",151,49811521536,0,[],7424,30,2,[76,77,[[75,256],[76,7168]],66,5,5,0]],["R",152,50108829696,0,[],7168,31,1,[77,77,[[76,7168]],0,5,5,0]],["R",153,50406137856,0,[],7424,30,2,[77,78,[[76,256],[77,7168]],66,5,5,0]],["R",154,50703446016,0,[],7168,31,1,[78,78,[[77,7168]],0,5,5,0]],["R",155,51000754176,0,[],7424,30,2,[78,79,[[77,256],[78,7168]],66,5,5,0]],["R",156,51298062336,0,[],7168,31,1,[79,79,[[78,7168]],0,5,5,0]],["R",157,51595370496,0,[],7424,30,2,[79,80,[[78,256],[79,7168]],66,5,5,0]],["R",158,51892678656,0,[],7168,31,1,[80,80,[[79,7168]],0,5,5,0]],["R",159,52189986816,0,[],7424,30,2,[80,81,[[79,256],[80,7168]],66,5,5,0]],["R",160,52487294976,0,[],7168,31,1,[81,81,[[80,7168]],0,5,5,0]],["R",161,52784603136,0,[],7424,30,2,[81,82,[[80,256],[81,7168]],66,5,5,0]],["R",162,53081911296,0,[],7168,31,1,[82,82,[[81,7168]],0,5,5,0]],["R",163,53379219456,0,[],7424,30,2,[82,83,[[81,256],[82,7168]],66,5,5,0]],["R",164,53676527616,0,[],7168,31,1,[83,83,[[82,7168]],0,5,5,0]],["R",165,53973835776,0,[],7424,30,2,[83,84,[[82,256],[83,7168]],66,5,5,0]],["R",166,54271143936,0,[],7168,31,1,[84,84,[[83,7168]],0,5,5,0]],["R",167,54568452096,0,[],7424,30,2,[84,85,[[83,256],[84,7168]],66,5,5,0]],["R",168,54865760256,0,[],7168,31,1,[85,85,[[84,7168]],0,5,5,0]],["R",169,55163068416,0,[],7424,30,2,[85,86,[[84,256],[85,7168]],66,5,5,0]],["R",170,55460376576,0,[],7168,31,1,[86,86,[[85,7168]],0,5,5,0]],["R",171,55757684736,0,[],7424,30,2,[86,87,[[85,256],[86,7168]],66,5,5,0]],["R",172,56054992896,0,[],7168,31,1,[87,87,[[86,7168]],0,5,5,0]],["R",173,56352301056,0,[],7424,30,2,[87,88,[[86,256],[87,7168]],66,5,5,0]],["R",174,56649609216,0,[],7168,31,1,[88,88,[[87,7168]],0,5,5,0]],["R",175,56946917376,0,[],7424,30,2,[88,89,[[87,256],[88,7168]],66,5,5,0]],["R",176,57244225536,0,[],7168,31,1,[89,89,[[88,7168]],0,5,5,0]],["R",177,57541533696,0,[],7424,30,2,[89,90,[[88,256],[89,7168]],66,5,5,0]],["R",178,57838841856,0,[],7168,31,1,[90,90,[[89,7168]],0,5,5,0]],["R",179,58136150016,0,[],7424,30,2,[90,91,[[89,256],[90,7168]],66,5,5,0]],["R",180,58433458176,0,[],7168,31,1,[91,91,[[90,7168]],0,5,5,0]],["R",181,58730766336,0,[],7424,30,2,[91,92,[[90,256],[91,7168]],66,5,5,0]],["R",182,59028074496,0,[],7168,31,1,[92,92,[[91,7168]],0,5,5,0]],["R",183,59325382656,0,[],7424,30,2,[92,93,[[91,256],[92,7168]],66,5,5,0]],["R",184,59622690816,0,[],7168,31,1,[93,93,[[92,7168]],0,5,5,0]],["R",185,59919998976,0,[],7424,30,2,[93,94,[[92,256],[93,7168]],66,5,5,0]],["R",186,60217307136,0,[],7168,31,1,[94,94,[[93,7168]],0,5,5,0]],["R",187,60514615296,0,[],7424,30,2,[94,95,[[93,256],[94,7168]],66,5,5,0]],["R",188,60811923456,0,[],7168,31,1,[95,95,[[94,7168]],0,5,5,0]],["R",189,61109231616,0,[],7424,30,2,[95,96,[[94,256],[95,7168]],66,5,5,0]],["R",190,61406539776,0,[],7168,31,1,[96,96,[[95,7168]],0,5,5,0]],["R",191,61703847936,0,[],7424,30,2,[96,97,[[95,256],[96,7168]],66,5,5,0]],["R",192,62001156096,0,[],7168,31,1,[97,97,[[96,7168]],0,5,5,0]],["R",193,62298464256,0,[],7424,30,2,[97,98,[[96,256],[97,7168]],66,5,5,0]],["R",194,62595772416,0,[],7168,31,1,[98,98,[[97,7168]],0,5,5,0]],["R",195,62893080576,0,[],7424,30,2,[98,99,[[97,256],[98,7168]],66,5,5,0]],["R",196,63190388736,0,[],7168,30,1,[99,99,[[98,7168]],0,5,5,0]],["R",197,63487696896,0,[],7424,29,2,[99,100,[[98,256],[99,7168]],66,5,5,0]],["R",198,63785005056,0,[],7168,29,1,[100,100,[[99,7168]],0,5,5,0]],["R",199,64082313216,0,[],7424,28,2,[100,101,[[99,256],[100,7168]],66,5,5,0]],["R",200,64379621376,0,[],7168,28,1,[101,101,[[100,7168]],0,5,5,0]],["R",201,64676929536,0,[],7424,27,2,[101,102,[[100,256],[101,7168]],66,5,5,0]],["R",202,64974237696,0,[],7168,27,1,[102,102,[[101,7168]],0,5,5,0]],["R",203,65271545856,0,[],7424,26,2,[102,103,[[101,256],[102,7168]],66,5,5,0]],["R",204,65568854016,0,[],7168,26,1,[103,103,[[102,7168]],0,5,5,0]],["R",205,65866162176,0,[],7424,25,2,[103,104,[[102,256],[103,7168]],66,5,5,0]],["R",206,66163470336,0,[],7168,25,1,[104,104,[[103,7168]],0,5,5,0]],["R",207,66460778496,0,[],7424,24,2,[104,105,[[103,256],[104,7168]],66,5,5,0]],["R",208,66758086656,0,[],7168,24,1,[105,105,[[104,7168]],0,5,5,0]],["R",209,67055394816,0,[],7424,23,2,[105,106,[[104,256],[105,7168]],66,5,5,0]],["R",210,67352702976,0,[],7168,23,1,[106,106,[[105,7168]],0,5,5,0]],["R",211,67650011136,0,[],7424,22,2,[106,107,[[105,256],[106,7168]],66,5,5,0]],["R",212,67947319296,0,[],7168,22,1,[107,107,[[106,7168]],0,5,5,0]],["R",213,68244627456,0,[],7424,21,2,[107,108,[[106,256],[107,7168]],66,5,5,0]],["R",214,68541935616,0,[],7168,21,1,[108,108,[[107,7168]],0,5,5,0]],["R",215,68839243776,0,[],7424,20,2,[108,109,[[107,256],[108,7168]],66,5,5,0]],["R",216,69136551936,0,[],7168,20,1,[109,109,[[108,7168]],0,5,5,0]],["R",217,69433860096,0,[],7424,19,2,[109,110,[[108,256],[109,7168]],66,5,5,0]],["R",218,69731168256,0,[],7168,19,1,[110,110,[[109,7168]],0,5,5,0]],["R",219,70028476416,0,[],7424,18,2,[110,111,[[109,256],[110,7168]],66,5,5,0]],["R",220,70325784576,0,[],7168,18,1,[111,111,[[110,7168]],0,5,5,0]],["R",221,70623092736,0,[],7424,17,2,[111,112,[[110,256],[111,7168]],66,5,5,0]],["R",222,70920400896,0,[],7168,17,1,[112,112,[[111,7168]],0,5,5,0]],["R",223,71217709056,0,[],7424,16,2,[112,113,[[111,256],[112,7168]],66,5,5,0]],["R",224,71515017216,0,[],7168,16,1,[113,113,[[112,7168]],0,5,5,0]],["R",225,71812325376,0,[],7424,15,2,[113,114,[[112,256],[113,7168]],66,5,5,0]],["R",226,72109633536,0,[],7168,15,1,[114,114,[[113,7168]],0,5,5,0]],["R",227,72406941696,0,[],7424,14,2,[114,115,[[113,256],[114,7168]],66,5,5,0]],["R",228,72704249856,0,[],7168,14,1,[115,115,[[114,7168]],0,5,5,0]],["R",229,73001558016,0,[],7424,13,2,[115,116,[[114,256],[115,7168]],66,5,5,0]],["R",230,73298866176,0,[],7168,13,1,[116,116,[[115,7168]],0,5,5,0]],["R",231,73596174336,0,[],7424,12,2,[116,117,[[115,256],[116,7168]],66,5,5,0]],["R",232,73893482496,0,[],7168,12,1,[117,117,[[116,7168]],0,5,5,0]],["R",233,74190790656,0,[],7424,11,2,[117,118,[[116,256],[117,7168]],66,5,5,0]],["R",234,74488098816,0,[],7168,11,1,[118,118,[[117,7168]],0,5,5,0]],["R",235,74785406976,0,[],7424,10,2,[118,119,[[117,256],[118,7168]],66,5,5,0]],["R",236,75082715136,0,[],7168,10,1,[119,119,[[118,7168]],0,5,5,0]],["R",237,75380023296,0,[],7424,9,2,[119,120,[[118,256],[119,7168]],66,5,5,0]],["R",238,75677331456,0,[],7168,9,1,[120,120,[[119,7168]],0,5,5,0]],["R",239,75974639616,0,[],7424,8,2,[120,121,[[119,256],[120,7168]],66,5,5,0]],["R",240,76271947776,0,[],7168,8,1,[121,121,[[120,7168]],0,5,5,0]],["R",241,76569255936,0,[],7424,7,2,[121,122,[[120,256],[121,7168]],66,5,5,0]],["R",242,76866564096,0,[],7168,7,1,[122,122,[[121,7168]],0,5,5,0]],["R",243,77163872256,0,[],7424,6,2,[122,123,[[121,256],[122,7168]],66,5,5,0]],["R",244,77461180416,0,[],7168,6,1,[123,123,[[122,7168]],0,5,5,0]],["R",245,77758488576,0,[],7424,5,2,[123,124,[[122,256],[123,7168]],66,5,5,0]],["R",246,78055796736,0,[],7168,5,1,[124,124,[[123,7168]],0,5,5,0]],["R",247,78353104896,0,[],7424,4,2,[124,125,[[123,256],[124,7168]],66,5,5,0]],["R",248,78650413056,0,[],7168,4,1,[125,125,[[124,7168]],0,5,5,0]],["R",249,78947721216,0,[],7424,3,2,[125,126,[[124,256],[125,7168]],66,5,5,0]],["R",250,79245029376,0,[],7168,3,1,[126,126,[[125,7168]],0,5,5,0]],["R",251,79542337536,0,[],7424,2,2,[126,127,[[125,256],[126,7168]],66,5,5,0]],["R",252,79839645696,0,[],7168,2,1,[127,127,[[126,7168]],0,5,5,0]],["R",253,80136953856,0,[],7424,1,2,[127,128,[[126,256],[127,7168]],66,5,5,0]],["R",254,80434262016,0,[],7168,1,1,[128,128,[[127,7168]],0,5,5,0]],["R",255,80731570176,0,[],7424,0,2,[128,128,[[127,256],[128,7168]],66,5,5,0]],["R",256,81028878336,0,[],7168,0,1,[0,0,[[128,7168]],0,5,5,0]],["R",257,81028878336,0,[],256,0,1,[0,0,[[128,256]],0,0,5,0]]],"budget":8192,"capacity":128,"high":90.0,"low":80.0}</template>
+      <p data-sc-fallback>R1 在第 1 轮入队，第 1 轮首次查询，第 1 轮准入，第 3 轮完成。</p>
+      <div data-sc-body hidden>
+        <div class="sc-toolbar">
+          <div class="sc-phases" role="group" aria-label="回放阶段">
+            <button type="button" data-phase="W">预热 · 1</button><button type="button" data-phase="R">正式 · 128</button>
+          </div>
+          <div class="sc-selector">
+            <button type="button" data-request-shift="-1" aria-label="上一条请求">‹</button>
+            <select aria-label="选择调度请求" data-sc-request></select>
+            <button type="button" data-request-shift="1" aria-label="下一条请求">›</button>
+          </div>
+        </div>
+        <div class="sc-result" aria-live="polite">
+          <strong data-sc-reason></strong><p data-sc-counts></p>
+        </div>
+        <div class="sc-stages" role="group" aria-label="按事件定位调度轮次"></div>
+        <div class="sc-graph" hidden>
+          <div class="sc-head">
+            <h3 data-sc-title></h3>
+            <button type="button" data-sc-zoom></button>
+          </div>
+          <div class="rp-legend">
+            <span class="rp-teal">DRAM 占用</span>
+            <span class="sc-loss">发生驱逐</span>
+            <span class="sc-high"></span><span class="sc-low"></span>
+          </div>
+          <div class="sc-plot">
+            <svg aria-hidden="true" viewBox="0 0 1000 140" preserveAspectRatio="none">
+              <path class="sc-area"/><path class="sc-line"/>
+              <path class="sc-high"/><path class="sc-low"/><path class="sc-loss"/>
+            </svg>
+            <span class="sc-top"></span><span class="sc-bottom"></span>
+            <i class="sc-cursor"><i></i></i>
+            <input type="range" min="0" step="1" aria-label="调度轮次" data-sc-scrub>
+          </div>
+          <div class="sc-axis"></div>
+          <div class="sc-stat">
+            <div class="sc-step">
+              <button type="button" data-step-shift="-1" aria-label="上一轮">‹</button>
+              <b data-sc-step></b>
+              <button type="button" data-step-shift="1" aria-label="下一轮">›</button>
+            </div>
+            <div>外池占用<b data-sc-used></b></div>
+            <div>调度 token<b data-sc-tokens></b></div>
+            <div>等待 / 运行<b data-sc-queues></b></div>
+            <div>本轮驱逐<b data-sc-evicted></b></div>
+          </div>
+          <div class="sc-activity" hidden>
+            <div class="sc-dispatch">
+              <div>本轮查询<b data-sc-probed></b></div>
+              <div>计算分配<b data-sc-scheduled></b></div>
+              <div>剩余预算<b data-sc-spare></b></div>
+            </div>
+            <div class="sc-io">
+              <span>外池读取<b data-sc-read></b></span>
+              <span>新分配<b data-sc-reserve></b></span>
+              <span>发布可读<b data-sc-publish></b></span>
+              <span>写入失败<b data-sc-fail></b></span>
+            </div>
+            <p>新分配的键通常在下一轮开始时发布。每个阶段的末轮还包含收尾发布。</p>
+          </div>
+          <p data-sc-groups></p>
+          <p class="sc-caption">点击上方事件或拖动图表查看每轮数据。等待与运行按分配预算后、计算前的请求数统计。</p>
+        </div>
+        <p data-sc-empty hidden>该请求所在轮次未保留逐轮记录，仍可查看上方请求事件。</p>
+      </div>
+    </section><section class="panel block rp-panel">
+      <div class="row"><h2>逐请求复用</h2><span class="index">128 GiB · 按输入 token</span></div>
+      <div class="rp-legend">
+        <span class="rp-teal">外池命中</span><span class="rp-computed">需计算</span><small>每列最多 1 条请求</small>
+      </div><div class="rp-bars" role="img" aria-label="按请求顺序显示各来源 token 占比"><span title="R1 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R2 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R3 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R4 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R5 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R6 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R7 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R8 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R9 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R10 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R11 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R12 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R13 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R14 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R15 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R16 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R17 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R18 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R19 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R20 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R21 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R22 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R23 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R24 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R25 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R26 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R27 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R28 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R29 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R30 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R31 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R32 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R33 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R34 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R35 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R36 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R37 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R38 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R39 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R40 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R41 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R42 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R43 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R44 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R45 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R46 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R47 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R48 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R49 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R50 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R51 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R52 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R53 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R54 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R55 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R56 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R57 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R58 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R59 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R60 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R61 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R62 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R63 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R64 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R65 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R66 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R67 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R68 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R69 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R70 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R71 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R72 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R73 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R74 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R75 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R76 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R77 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R78 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R79 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R80 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R81 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R82 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R83 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R84 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R85 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R86 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R87 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R88 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R89 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R90 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R91 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R92 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R93 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R94 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R95 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R96 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R97 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R98 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R99 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R100 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R101 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R102 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R103 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R104 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R105 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R106 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R107 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R108 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R109 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R110 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R111 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R112 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R113 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R114 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R115 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R116 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R117 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R118 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R119 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R120 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R121 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R122 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R123 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R124 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R125 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R126 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R127 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span><span title="R128 · 外池 116,480 · 计算 14,592"><b style="height:88.8672%"></b></span></div>
+      <div class="row rp-ends"><span>R1</span><span>请求顺序 →</span><span>R128</span></div>
+      <h3>同组前 3 条</h3><div class="scroll"><table><thead><tr><th>请求</th><td>结果</td><td>HBM</td>
+      <td>外池</td><td>计算</td><td>HBM 连续前缀块</td><td>保存状态位置</td></tr></thead>
+      <tbody><tr><th>R1 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td></tr><tr><th>R2 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td></tr><tr><th>R3 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td></tr></tbody></table></div>
+      <p>只统计外池命中与计算，本地复用列恒为零，同一 token 只计一次。混合模型需在连续前缀内找到齐全的检查点状态，才能从相应位置恢复。</p>
+      <details class="rp-audit"><summary>请求明细 · 读写、驱逐和池内占用</summary>
+        <div class="scroll"><table><thead><tr><th>请求</th><td>结果</td><td>HBM</td>
+      <td>外池</td><td>计算</td><td>HBM 连续前缀块</td><td>保存状态位置</td><td>读键</td><td>写键</td><td>驱逐</td><td>写失败</td><td>占用 GiB</td></tr></thead>
+      <tbody><tr><th>R1 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>5.134</td></tr><tr><th>R2 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>5.688</td></tr><tr><th>R3 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>6.242</td></tr><tr><th>R4 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>6.795</td></tr><tr><th>R5 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>7.349</td></tr><tr><th>R6 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>7.903</td></tr><tr><th>R7 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>8.457</td></tr><tr><th>R8 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>9.010</td></tr><tr><th>R9 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>9.564</td></tr><tr><th>R10 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>10.118</td></tr><tr><th>R11 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>10.672</td></tr><tr><th>R12 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>11.226</td></tr><tr><th>R13 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>11.779</td></tr><tr><th>R14 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>12.333</td></tr><tr><th>R15 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>12.887</td></tr><tr><th>R16 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>13.441</td></tr><tr><th>R17 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>13.994</td></tr><tr><th>R18 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>14.548</td></tr><tr><th>R19 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>15.102</td></tr><tr><th>R20 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>15.656</td></tr><tr><th>R21 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>16.210</td></tr><tr><th>R22 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>16.763</td></tr><tr><th>R23 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>17.317</td></tr><tr><th>R24 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>17.871</td></tr><tr><th>R25 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>18.425</td></tr><tr><th>R26 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>18.979</td></tr><tr><th>R27 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>19.532</td></tr><tr><th>R28 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>20.086</td></tr><tr><th>R29 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>20.640</td></tr><tr><th>R30 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>21.194</td></tr><tr><th>R31 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>21.747</td></tr><tr><th>R32 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>22.301</td></tr><tr><th>R33 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>22.855</td></tr><tr><th>R34 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>23.409</td></tr><tr><th>R35 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>23.963</td></tr><tr><th>R36 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>24.516</td></tr><tr><th>R37 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>25.070</td></tr><tr><th>R38 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>25.624</td></tr><tr><th>R39 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>26.178</td></tr><tr><th>R40 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>26.731</td></tr><tr><th>R41 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>27.285</td></tr><tr><th>R42 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>27.839</td></tr><tr><th>R43 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>28.393</td></tr><tr><th>R44 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>28.947</td></tr><tr><th>R45 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>29.500</td></tr><tr><th>R46 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>30.054</td></tr><tr><th>R47 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>30.608</td></tr><tr><th>R48 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>31.162</td></tr><tr><th>R49 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>31.715</td></tr><tr><th>R50 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>32.269</td></tr><tr><th>R51 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>32.823</td></tr><tr><th>R52 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>33.377</td></tr><tr><th>R53 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>33.931</td></tr><tr><th>R54 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>34.484</td></tr><tr><th>R55 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>35.038</td></tr><tr><th>R56 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>35.592</td></tr><tr><th>R57 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>36.146</td></tr><tr><th>R58 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>36.699</td></tr><tr><th>R59 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>37.253</td></tr><tr><th>R60 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>37.807</td></tr><tr><th>R61 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>38.361</td></tr><tr><th>R62 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>38.915</td></tr><tr><th>R63 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>39.468</td></tr><tr><th>R64 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>40.022</td></tr><tr><th>R65 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>40.576</td></tr><tr><th>R66 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>41.130</td></tr><tr><th>R67 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>41.683</td></tr><tr><th>R68 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>42.237</td></tr><tr><th>R69 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>42.791</td></tr><tr><th>R70 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>43.345</td></tr><tr><th>R71 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>43.899</td></tr><tr><th>R72 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>44.452</td></tr><tr><th>R73 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>45.006</td></tr><tr><th>R74 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>45.560</td></tr><tr><th>R75 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>46.114</td></tr><tr><th>R76 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>46.667</td></tr><tr><th>R77 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>47.221</td></tr><tr><th>R78 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>47.775</td></tr><tr><th>R79 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>48.329</td></tr><tr><th>R80 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>48.883</td></tr><tr><th>R81 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>49.436</td></tr><tr><th>R82 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>49.990</td></tr><tr><th>R83 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>50.544</td></tr><tr><th>R84 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>51.098</td></tr><tr><th>R85 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>51.652</td></tr><tr><th>R86 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>52.205</td></tr><tr><th>R87 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>52.759</td></tr><tr><th>R88 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>53.313</td></tr><tr><th>R89 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>53.867</td></tr><tr><th>R90 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>54.420</td></tr><tr><th>R91 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>54.974</td></tr><tr><th>R92 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>55.528</td></tr><tr><th>R93 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>56.082</td></tr><tr><th>R94 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>56.636</td></tr><tr><th>R95 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>57.189</td></tr><tr><th>R96 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>57.743</td></tr><tr><th>R97 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>58.297</td></tr><tr><th>R98 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>58.851</td></tr><tr><th>R99 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>59.404</td></tr><tr><th>R100 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>59.958</td></tr><tr><th>R101 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>60.512</td></tr><tr><th>R102 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>61.066</td></tr><tr><th>R103 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>61.620</td></tr><tr><th>R104 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>62.173</td></tr><tr><th>R105 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>62.727</td></tr><tr><th>R106 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>63.281</td></tr><tr><th>R107 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>63.835</td></tr><tr><th>R108 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>64.388</td></tr><tr><th>R109 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>64.942</td></tr><tr><th>R110 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>65.496</td></tr><tr><th>R111 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>66.050</td></tr><tr><th>R112 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>66.604</td></tr><tr><th>R113 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>67.157</td></tr><tr><th>R114 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>67.711</td></tr><tr><th>R115 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>68.265</td></tr><tr><th>R116 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>68.819</td></tr><tr><th>R117 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>69.372</td></tr><tr><th>R118 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>69.926</td></tr><tr><th>R119 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>70.480</td></tr><tr><th>R120 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>71.034</td></tr><tr><th>R121 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>71.588</td></tr><tr><th>R122 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>72.141</td></tr><tr><th>R123 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>72.695</td></tr><tr><th>R124 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>73.249</td></tr><tr><th>R125 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>73.803</td></tr><tr><th>R126 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>74.356</td></tr><tr><th>R127 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>74.910</td></tr><tr><th>R128 · 组 1</th><td>外池恢复</td>
+          <td>0</td><td>116,480</td>
+          <td>14,592</td><td>0</td><td>69、73</td><td>66</td><td>10</td><td>0</td><td>0</td><td>75.464</td></tr></tbody></table></div>
+      </details></section><section class="notes"><h3>回放条件与限制</h3><ul><li>主机可注册净预算未知，入选档位仍需核实主机余量。</li><li>目录估算按主干解码器、单副本、无草稿层，排除权重与编码器。多模态输入应包含解码器接收的全部位置。</li><li>每个完整前缀块将 KV 与所需索引合并为一键。实际分组、精度和写入范围需按连接器核实。</li><li>Flash-Next 按 TP1、无草稿的 GDN 与 PLE 有效张量估算，排除原始索引环形缓冲和历史 token ID。状态按模拟端点合并，实际分组、页填充、掩码和写入次数需实机校准。</li><li>同一位置的递归、卷积等延续状态合并为一个快照键。</li><li>HBM 按合并前缀块折算等效槽，快照分别向上取整。真实分组与压缩工作区可能改变准入和淘汰。</li><li>单 P、单实例、先到先服务。按输入顺序入队，先调度运行中请求，完成后按并发窗口补位。</li><li>按整条请求峰值保守预留 HBM，关闭本地复用仍受可用槽限制。只模拟预填充，不模拟抢占、跨 P 路由或真实耗时。</li><li>候选键探测会刷新 LRU。分配时占空间，下一轮查询前发布。批前检查高水位，下一轮按字节近似驱逐，阶段结束补检。</li><li>每条输入 131,072 token，块长 1,792，同组共享 65 个完整块。</li><li>HBM 共享工作空间为 1,039 个可用槽，单条最多预留 80 个槽。实际分配与槽宽按模型配置近似，预算为每轮 8,192 token。</li><li>外池高低水线为 90% 与 80%。逐请求驱逐数按触发批次归属，被驱逐的键所属组见调度图。正式与预热各自计数，缓存内容延续。</li><li>串行对照使用同一负载与容量，逐条提交，仅成功读取刷新 LRU。两种模式同时改变调度、查询提热和驱逐时序。</li></ul></section><section class="panel block decoder">
+      <div class="row"><h2>单请求缓存构成</h2><span class="index">3,278.29698181 MiB</span></div>
+      <p>Qwen3.8-Flash-Next · 全注意力 + GDN + QSA + PLE · 131,072 个输入位置</p>
+      <div class="decoder-items"><div><span>主干 KV</span><b>3,072 MiB</b><small>3,221,225,472 B</small></div><div><span>索引</span><b>96 MiB</b><small>100,663,296 B</small></div><div><span>延续状态</span><b>110.29698181 MiB</b><small>115,654,768 B</small></div></div>
+      <p>按主干解码器末端一份状态计算，包含适用的滑窗和索引。KV BF16 / FP16 · 索引 BF16 / FP16 · 递归 FP32。</p>
+      <h3>如何计入外池</h3><p>每 1,792 个 token 合为一个前缀键，含 44,040,192 B 主干 KV 和 1,376,256 B 索引。每个保存位置另计一个延续状态键，115,642,368 B，折合 3 个 HBM 槽。其中 GDN 卷积及递归状态 115,458,048 B，PLE 短卷积 184,320 B。已排除原始索引环形缓冲和历史 token ID。按同一位置合并估算，未复现物理分组。只发布完整块，逐键去重并按 4,096 B 对齐。</p>
+      <p>权重量化标记为 未指定，不改变 KV 精度。未计入编码器、草稿层和多副本。</p>
+      <a target="_blank" rel="noopener noreferrer" href="https://huggingface.co/Qwen/Qwen3.8-Flash-Next/raw/812d96e10a0dd82b69d749e68693698cf6c36daa/config.json">查看模型参数 ↗</a>
+    </section><details class="panel breakdown">
+                <summary>静态对照 · 整批保留 93 GiB</summary>
+                <div><div class="derivation">
+       <p class="keycount">65 个共享块 × 1 组 + 8 个独立块 × 128 条请求 = <b>1,089 个前缀键</b></p><div class="component fullkv"><span>前缀 KV + 索引</span><small>1,089 键 × 43.3125 MiB</small><b>46.06 GiB</b></div><div class="component linear"><span>延续状态</span><small>273 键 × 110.28515625 MiB</small><b>29.40 GiB</b></div><div class="stages"><div class="stage"><span>外池分配量</span><small>去重并对齐</small>
+          <div class="measure" aria-hidden="true"><i class="fullkv" style="width:49.5288480%"></i><i class="linear" style="width:31.6152634%"></i></div><b>75.46 GiB</b></div><div class="stage"><span>额外预留</span><small>+ 10%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:81.1441114%"></i><i class="reserve" style="width:8.1144111%"></i></div><b>83.01 GiB</b></div><div class="stage"><span>规划水线</span><small>÷ 90%</small>
+          <div class="measure" aria-hidden="true"><i class="prior" style="width:89.2585225%"></i><i class="water" style="width:9.9176136%"></i></div><b>92.23 GiB</b></div><div class="stage"><span>向上取整</span><small>步长 1 GiB</small>
+          <div class="measure" aria-hidden="true"><i class="whole" style="width:100.0000000%"></i></div><b>93 GiB</b></div></div><div class="checks"><p>额外预留 7.55 GiB。保持 90% 规划水线，预留改为 0% 时共需 <b>84 GiB</b>。</p><p>若总容量降一档至 92 GiB，外池水线内还差 <b>0.210 GiB</b>。</p></div>
+    </div><details class="basis"><summary>计算依据 · 额外预留、规划水线与实际驱逐</summary>
+      <p><b>静态估算</b>　假设整批目标键都能写入并同时保留。未逐请求回放 HBM 命中、写入顺序或驱逐，
+      因此无法从这张图读出命中率。图中数值经显示舍入，实际按未舍入值计算。</p>
+      <p><b>额外预留</b>　只对新增且已对齐的分配量上浮。默认 10% 是试算假设，尚未用实测数据校准。
+      已单列的已有占用与暂存不再乘此比例。填 0 可查看基准。</p>
+      <p><b>规划水线</b>　限制每个实例的规划占用比例。工具没有读取或改写实际配置。
+      MemCache 参考版本的常规驱逐按同一介质的池总量判断，已分配比例严格超过高水位才触发。
+      高、低水位默认分别为 90% 和 80%，低水位用于估算回收批量。碎片也可能触发其他回收路径。</p>
+      <p class="source">参考 MemCache 938f1b2d · mmc_config_const.h 第 33–34 行 ·
+      mmc_global_allocator.h 的 GetNeedEvictList · mmc_meta_container_lru.cpp 的 EvictSingleMedia。</p>
+    </details></div></details></div></div></div></main></body></html>
