@@ -4,6 +4,8 @@
 
 本仓库维护 Python 版 **V1.5.0**。用户关心的是目标外池命中率下整个共享池需要多少 DRAM、每个贡献实例如何配置、再小一档会怎样。结果需要能回溯到实际输入、复用的 token、写入的键和驱逐事件。界面和面向用户的说明使用中文。
 
+**当前协作分工**　本文面向主工具开发。`experiments/a5-pc90/` 由另一个会话负责。除非用户重新分配任务，主工具开发时不修改、运行、暂存、提交或还原该目录。主项目可以独立启动、测试和回归。提交前按文件路径检查本次改动，避免全仓暂存带入其他会话的工作。
+
 1. 在含 `run.py`、`pyproject.toml` 和 `src/kvpool_advisor/` 的根目录工作。先看 `git status -sb`、`git log -3 --oneline`，保留其他会话的未提交修改。早期独立网页原型不参与本仓库运行。
 2. 先读 [README](README.md) 的复算示例和 [V1.5 验收](docs/review/v1.5-deployment.md)。[架构](docs/architecture.md) 和 [02–08 设计](README.md#七份详细设计) 记录长期设计，早期报告保留当时的假设。遇到差异时核对当前实现、对应输入和回归测试。
 3. 主程序和常规测试只需 Python 3.10+ 标准库，不需要安装 vLLM、下载模型或连接 NPU。导入正文需要可选的本机分词器，见[使用说明](docs/usage.md#导入真实请求)。Windows 可用 `.\start.cmd` 启动，固定端口用 `.\start.cmd web --port 61120 --open`。
@@ -70,19 +72,12 @@ git diff --check
 
 ## 校准推荐容量
 
-优先做 [A5 校准计划](docs/roadmap.md#a5-实机校准计划)。第一轮用 Qwen3-8B BF16、输入 8,192、块长 128、预热和单实例 MemCache。先核对 57 个共享完整块，理论上限 7,296 / 8,192 = 89.0625%。区分精确 token ID 验证与 [AISBench 文本验证](experiments/a5-pc90/AISBENCH.md)，记录真实分词后长度。保留上面的 Flash-Next 128K 独立回归。
+主工具的下一步是用实验会话提供的脱敏汇总，核对[推荐容量与实测的差异](docs/roadmap.md#a5-实机校准计划)。在收到结果前，维持现有离线基线和“未实测”标识。Qwen3-8B 的 8K 校准与 Flash-Next 的 128K 回归分别记录。
 
-[experiments/a5-pc90](experiments/a5-pc90/) 独立于主程序。以下命令仅在本机检查输入、运行实验单测和打印预测，不连接服务。根目录常规测试不会自动发现这个含连字符的子目录。
+1. **对齐输入**　核对框架及后端版本、真实分词长度、共享完整块数、预热窗口、HBM 可用块数、实例注册量和水位。精确 token ID 与 AISBench 文本结果分别比较。
+2. **核对命中**　按正式窗口的计数增量比较 T、H、E 和写入失败。Qwen3-8B 的 8,192 token 精确输入在 128 token 块长下有 57 个共享完整块，预热后理论上限 7,296 / 8,192 = 89.0625%。
+3. **核对容量**　对照目标 88% 的首个达标档与相邻低一档。若有偏差，先检查 05 负载和 04 布局，再查 06 发布、07 驱逐和 08 选档。为能定位的差异补最小回归用例，记录变更前后命中率及容量，保留原始离线结果。
 
-```powershell
-python -B -X utf8 -m unittest discover -s experiments/a5-pc90 -q
-python -B -X utf8 experiments/a5-pc90/client.py --check --groups 1
-python -B -X utf8 experiments/a5-pc90/client.py --check --groups 32
-python -B -X utf8 experiments/a5-pc90/experiment.py boundary
-```
-
-`prepare.py` 会重写两份场景 JSON 和 [predictions.csv](experiments/a5-pc90/predictions.csv)。32 组在 44 / 45 / 46 GiB 的预测分别是 85.58% / 88.37% / 89.06%。实测时先确认实验入口 `experiment.py` 中的镜像、挂载路径和可用设备与目标环境匹配。`inside.py` 管理容器内进程，`client.py` 发请求，`analyze.py` 对照预测与采集记录。`runs/` 仅留本机。
-
-本次交接仅涵盖离线验证。实际预约、启动服务和发压按用户另行授权及可用资源安排。记录框架和后端版本、实际可用 HBM、注册量、水位、正式窗口的 token 计数、写失败及驱逐。用相邻容量档说明目标 88% 的左边界误差，带回脱敏汇总。后续 SSD 占比的分母限定为外池有效命中量。
+后续 SSD 占比的分母限定为外池有效命中量，详见[分阶段设计](docs/roadmap.md)。
 
 提交前检查暂存内容，避免上传工号、内网地址、密钥、模型权重、原始请求及机器日志。保留 [第三方声明](THIRD_PARTY_NOTICES.md)。变更行为时同步更新测试、使用说明与本文的基线或已知限制，明确区分模拟结果和实测结果。

@@ -165,4 +165,4 @@ python run.py --aisbench "--input 131072 --output_len 1 --datat_num 128 --concur
 
 在根目录运行 `python -B -X utf8 -m unittest -q` 验证主项目。双后端回归使用 `python -B tools/check_pc90_deployment.py --workers 4`，该命令会重写[两份基线 CSV](examples/qwen38-pc90/v1.5/README.md)，建议在干净副本中执行并检查差异。`python tests/verify_pc90.py` 另行复算早期的三个预设。
 
-后续开发先读 [AGENTS.md](AGENTS.md)，其中列出了模块入口、应保持的计算口径和回归步骤。[A5 校准实验](AGENTS.md#校准推荐容量)使用 Qwen3-8B 的 8K 输入，实验单测需要单独执行。仓库内的预测 CSV 为离线结果。
+后续开发先读 [AGENTS.md](AGENTS.md)，其中列出了模块入口、计算口径、回归步骤和协作分工。主程序及上述测试均可独立运行。[A5 校准](AGENTS.md#校准推荐容量)由单独的会话负责，主项目保留 Qwen3.8-Flash-Next 的 128K 离线回归。
