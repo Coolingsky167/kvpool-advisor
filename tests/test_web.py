@@ -79,7 +79,7 @@ class WebTests(unittest.TestCase):
         self.assertIn("4,672", body)
 
     def test_switch_model_retains_workload_and_hides_hybrid_inputs(self):
-        retained = {"prefix_num": "32", "services": "2", "busy_pct": "75", "current_gib": "160",
+        retained = {"prefix_num": "32", "services": "2", "busy_pct": "75", "current_total_gib": "320",
                     "waterline_pct": "85", "host_gib": "512"}
         form = urlencode({**static_fields(), **retained, "local_service_mode": "in_process", "switch_to": "qwen3-8b"})
         status, _, body = self.request(data=form)
@@ -198,7 +198,7 @@ class WebTests(unittest.TestCase):
 
     def test_standalone_uses_one_provider_and_reports_only_the_pool_total(self):
         self.assertEqual(static_fields()["local_service_mode"], "standalone")
-        self.assertEqual(static_fields()["services"], "1")
+        self.assertEqual(static_fields()["services"], "")
         self.assertEqual(static_fields()["busy_pct"], "")
         for prefix, total, requests in (("1", 64, 263), ("32", 160, 61)):
             fields = {**static_fields(), "prefix_num": prefix}
@@ -215,7 +215,7 @@ class WebTests(unittest.TestCase):
 
     def test_in_process_multi_instance_reports_pool_total_before_breakdown(self):
         fields = {**static_fields(), "local_service_mode": "in_process", "services": "2",
-                  "busy_pct": "80", "prefix_num": "32", "current_gib": "120"}
+                  "busy_pct": "80", "prefix_num": "32", "current_total_gib": "240"}
         report = self.export_one(fields)
         self.assertEqual(report, plan(self.export_one(fields, "/scenario.json")))
         selected = report["placements"]["selected"]
@@ -228,7 +228,7 @@ class WebTests(unittest.TestCase):
         self.assertIn('class="big">256 <small>GiB</small>', html)
         self.assertIn("2 个实例 × 128 GiB / 实例", html)
         self.assertIn("外池需增加 16 GiB", html)
-        self.assertLess(html.index('name="services"'), html.index("<summary>高级配置"))
+        self.assertLess(html.index("<summary>高级配置"), html.index('name="services"'))
         self.assertLess(html.index("<summary>高级配置"), html.index('name="busy_pct"'))
         self.assertNotIn("最忙端", html)
 
@@ -285,11 +285,11 @@ class WebTests(unittest.TestCase):
         self.assertNotIn('降一档至', body)
 
     def test_margin_only_warning_is_distinct_from_a_base_shortfall(self):
-        fields = {**short_gqa(), "current_gib": "150"}
+        fields = {**short_gqa(), "current_total_gib": "150"}
         for changed, status_text in (
             ({}, "计入预留后超线"),
             ({"overhead_pct": "0"}, "当前容量充足"),
-            ({"current_gib": "139"}, "需要扩容"),
+            ({"current_total_gib": "139"}, "需要扩容"),
         ):
             status, _, body = self.request(data=urlencode({**fields, **changed}))
             self.assertEqual(status, 200)

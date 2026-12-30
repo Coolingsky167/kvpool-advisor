@@ -7,7 +7,7 @@ from math import ceil, floor
 
 from .capacity_config import number as parse_number, parse_capacity, public
 from .backends import DEFAULT_BACKEND, MOONCAKE_EVICTION_PCT, get_backend
-from .recommendation import deployment_size, preferred_size
+from .recommendation import deployment_size, preferred_size, reserve_probe
 
 GIB = 1 << 30
 # New UI and command-line runs follow the workload window. Older stored
@@ -310,6 +310,11 @@ def _sample_rounded(measured, at_index, last, step, n, work, empty_stage):
         j = int(wanted / step)
         if j <= last and j not in measured:
             candidates.append(j)
+        probe = reserve_probe(i * step, n * step, empty_stage)
+        if probe is not None:
+            j = floor(probe / step)
+            if max(min(measured), i - n + 1) <= j < i and j not in measured:
+                candidates.append(j)
     for i in list(dict.fromkeys(reversed(candidates)))[:remaining]:
         measured[i] = at_index(i)
 

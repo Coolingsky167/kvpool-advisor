@@ -11,6 +11,7 @@ from . import __version__
 from .editor import editor, objectives, waiting
 from .planner import MODES
 from .parallel_view import group_name, parallel_panel
+from .topology_view import topology_panel
 from .replay_view import is_reference, replay_panels, uses_hbm
 
 _GIB = 1 << 30
@@ -93,6 +94,7 @@ def _card(i, report):
     <div class="row baseline"><div class="big">{number(r["total_gib"])} <small>GiB</small></div>
       <div class="aggregate">当前总容量 {number(current)} GiB</div></div>
     <div class="row hint"><span>{description}</span><span>{addition}</span></div>
+    {topology_panel(report)}
     <div class="row meterlabel"><span>{meter}</span>
         <span><b>{pressure:,.2f}</b> / {number(r["current_budget_gib"])} GiB 规划额度</span></div>
     <div class="rail" title="全长为当前单实例容量，竖线为规划水线">
@@ -340,7 +342,7 @@ def page(reports, fields=None, error=""):
     else:
         replay = any("replay" in r for r in reports)
         single = any("replay" in r and is_reference(r["replay"]) for r in reports)
-        subtitle = "按输入顺序逐条回放 · 每档独立冷起" if replay else "单机等容量服务 · 整批保留 · 静态估算"
+        subtitle = "按输入顺序逐条回放 · 每档独立冷起" if replay else "共享外池 · 整批保留 · 静态估算"
         if single:
             subtitle = "按输入顺序统计前缀复用"
         if reports and "model" in reports[0] and all(

@@ -112,13 +112,13 @@ def recommend(allocation: dict, capacity: dict, *, explain=False) -> dict:
     if limit is not None and current > limit:
         warnings.append("当前注册量超过给定的单实例上限。")
     if host is not None and services * current > host:
-        warnings.append("当前所有实例的注册总量超过给定的主机净预算。")
+        warnings.append("当前配置在贡献进程最多的节点上超过单节点净预算。")
     if limit_fits is False:
         warnings.append("所需注册量超过单实例上限，当前约束下不可部署该档位。")
     if host is None:
         warnings.append("未提供主机可注册净预算，需核实主机余量。")
     elif not host_fits:
-        warnings.append("所需注册总量超过主机可注册净预算。")
+        warnings.append("所需注册量在贡献进程最多的节点上超过单节点净预算。")
     result = {
         "required_gib": public(required),
         "total_gib": public(total),

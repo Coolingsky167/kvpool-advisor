@@ -73,17 +73,51 @@
   const command = field("command");
   const scope = form.querySelector(".scan-scope");
   function describePool() {
-    const n = Number(field("services").value);
-    const amount = field("current_gib").value.trim();
-    const total = n * Number(amount);
-    const valid = Number.isSafeInteger(n) && n > 0 && amount && Number.isFinite(total) && total >= 0;
-    const fmt = x => x.toLocaleString("en-US", {maximumSignificantDigits: 14});
-    form.querySelector("[data-amount-label]").textContent = n === 1 ? "当前外池" : "当前每实例";
-    form.querySelector("[data-pool-total]").textContent = valid
-      ? (n === 1 ? "" : n + " × " + fmt(Number(amount)) + " = ") + fmt(total) + " GiB" : "—";
-    form.querySelector("[data-pool-scope]").textContent = valid
-      ? "回放 · " + (n === 1 ? "单实例" : n + " 实例均分") + " · 当前 " + fmt(total) + " GiB"
-      : "回放 · 检查外池配置";
+    // 只预览当前容量如何分配。正式选档和约束由 Python 在用户点击计算后判断。
+    const standalone = field("local_service_mode").value === "standalone";
+    const moon = field("backend").value === "mooncake" && field("analysis").value !== "static";
+    const role = standalone ? (moon ? "Holder" : "Provider") : "Worker";
+    const nodes = Number(field("nodes").value);
+    const tp = Number(field("tp").value), pp = Number(field("pp").value);
+    const automatic = standalone ? nodes : tp * pp;
+    const manual = field("services").value.trim();
+    const n = manual ? Number(manual) : automatic;
+    const amount = field("current_total_gib").value.trim(), total = Number(amount);
+    const valid = [nodes, tp, pp, n, automatic].every(x => Number.isSafeInteger(x) && x > 0)
+      && amount && Number.isFinite(total) && total >= 0;
+    const fmt = x => x.toLocaleString("en-US", {maximumFractionDigits: 6});
+    const text = (key, value) => {form.querySelector("[data-pool-" + key + "]").textContent = value;};
+    const warning = form.querySelector("[data-pool-warning]");
+    const warnings = [];
+    field("services").placeholder = valid ? "自动 · " + automatic + " 个 " + role : "留空自动推算";
+    form.querySelector("[data-process-label]").textContent = "每 " + role;
+    if (valid) {
+      const each = total / n, base = Math.floor(n / nodes), extra = n % nodes;
+      const step = Number(field("step_gib").value), units = each / step;
+      const label = manual ? "手动" : "自动";
+      text("total", fmt(total) + " GiB");
+      text("count", n + " 个 " + role + " · " + label);
+      text("process", fmt(each) + " GiB");
+      text("node", extra ? extra + " 台 × " + fmt(each * (base + 1)) + " GiB，" +
+        (nodes - extra) + " 台 × " + fmt(each * base) + " GiB" : fmt(total / nodes) + " GiB");
+      text("scope", "单 P · TP" + tp + " × PP" + pp + " · " + nodes + " 台");
+      text("hint", "切换部署方式保持全池总量不变。" + (manual ?
+        "已手动指定进程数，清空后恢复自动。" : standalone ?
+        "每台 1 个独立 " + role + "，推理进程贡献 0 GiB。" :
+        "按单 P 的 " + n + " 个 Worker 共同提供内存估算。"));
+      if (extra) warnings.push("进程数不能整除节点数，按尽量均衡放置估算。");
+      if (step > 0 && Math.abs(units - Math.round(units)) > 1e-9)
+        warnings.push("当前总量无法按每进程步长均分，仅供对照。全池步长为 " + fmt(n * step) + " GiB。");
+      const host = field("host_gib").value.trim();
+      if (host && each * Math.ceil(n / nodes) > Number(host) + 1e-9)
+        warnings.push("当前配置超出单节点净预算。");
+    } else {
+      ["total", "count", "process", "node"].forEach(key => text(key, "—"));
+      text("scope", "检查外池配置");
+      text("hint", "请检查总量、物理节点数、并行度和贡献进程数。");
+    }
+    warning.hidden = !warnings.length;
+    warning.textContent = warnings.join("");
   }
   describePool();
   function describeRange() {
@@ -201,9 +235,8 @@
     const pp = Number(field("pp").value);
     const positive = [tp, pp].every(n => Number.isSafeInteger(n) && n > 0);
     const description = form.querySelector("[data-parallel-hint]");
-    description.textContent = !positive ? "TP 和 PP 均需填写正整数。" : tp * pp > 1 ?
-      "单个 P 使用 " + (tp * pp) + " 张卡。HBM 按单卡填写，外池贡献实例数独立设置。" :
-      "TP 拆分每层的张量，PP 拆分模型层。外池贡献实例数独立设置。";
+    description.textContent = !positive ? "TP 和 PP 均需填写正整数。" :
+      "单 P 共 " + (tp * pp) + " 个 Worker。HBM 按单卡填写，节点数在外池配置中填写。";
     if (!layoutHint) return;
     const budget = field("chunk_budget").value;
     const min = JSON.parse(layoutHint.dataset.minimum)[tp]?.[field("recurrent").value];
@@ -387,7 +420,8 @@
     if (["max_gib", "min_gib", "grid_mode"].includes(event.target.name)) exampleZoom = false;
     if (exampleZoom && (load.contains(event.target) ||
         ["scheduler", "tp", "pp", "block_size", "chunk_budget", "step_budget", "kv_dtype", "index", "recurrent",
-         "mode", "high_pct", "low_pct", "mooncake_eviction_pct", "step_gib", "backend", "services"].includes(event.target.name))) resetRange();
+         "mode", "high_pct", "low_pct", "mooncake_eviction_pct", "step_gib", "backend", "services",
+         "nodes", "local_service_mode"].includes(event.target.name))) resetRange();
     describeRange();
     if (load.contains(event.target)) describeLoad();
     if (event.target.name === "chunk_budget") {

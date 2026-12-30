@@ -17,7 +17,7 @@ from .workload import PC90_WORKLOAD
 def _controls(fields):
     def entry(label, key, placeholder="", wide=False):
         attr = 'class="wide"' if wide else ""
-        numeric = "numeric" if key in {"tp", "pp", "prefix_num", "dp", "hbm_blocks", "data_num", "concurrency", "services"} else "decimal"
+        numeric = "numeric" if key in {"tp", "pp", "nodes", "prefix_num", "dp", "hbm_blocks", "data_num", "concurrency", "services"} else "decimal"
         return (f'<label {attr}>{label}<input inputmode="{numeric}" name="{key}" value="{escape(fields[key])}" '
                 f'placeholder="{placeholder}" autocomplete="off"></label>')
 
@@ -150,7 +150,7 @@ def editor(fields, icon):
         <div class="inputs">
           {entry("张量并行 · TP", "tp")}{entry("流水线并行 · PP", "pp")}
         </div>
-        <p data-parallel-hint>TP 拆分每层的张量，PP 拆分模型层。外池贡献实例数独立设置。</p>
+        <p data-parallel-hint>单 P 的 Worker 数按 TP × PP 估算，HBM 预算按单卡填写。</p>
         {'<p class="dataset-only load-warning">此 A5 部署需要额外的前瞻 token，已分块轨迹不包含该信息。请改用 AISBench 合成负载。</p>' if not library and profile.hybrid else ''}
         {block_controls}
         <p class="static-only">整批保留按全部目标键计算，无需 HBM 预算。</p>
@@ -167,19 +167,32 @@ def editor(fields, icon):
         </div>
         {state_controls}
       </div>
-      <div class="group pool">
-        <h3>外池 DRAM 配置</h3>
-        {select("内存提供方式", "local_service_mode", LOCAL_SERVICE_MODES)}
-        <p class="mem-only"><span class="standalone">只统计独立提供 DRAM 的 LocalService，排除零容量代理。</span><span class="inprocess">只统计贡献 DRAM 的 Worker。P 和 D 进程均按实际配置计入。</span></p>
-        <p class="moon-only"><span class="standalone">统计独立的内存提供进程（Holder）。</span><span class="inprocess">只统计 global_segment_size 大于 0 的客户端进程。</span>不含本地传输缓冲区。</p>
-        <div class="inputs">
-          {entry("贡献实例数", "services")}
-          {entry('<span data-amount-label>当前每实例</span> · GiB', "current_gib")}
+      <div class="actions"><button class="primary" data-calculate>计算容量 {icon("arrow")}</button>
+        <button class="link" formaction="/scenario.json">保存输入 JSON</button>
+      </div>
+    </aside>"""
+
+
+def _pool_settings(fields, entry, select):
+    """全池总量放在计算入口旁，节点和部署方式只影响分配。"""
+    return f"""<div class="group pool" role="group" aria-label="外池 DRAM 配置">
+        <div class="mode-fields">
+          {entry("外池 DRAM 总量 · GiB", "current_total_gib")}
+          {entry("物理节点数", "nodes")}
+          {select("内存提供方式", "local_service_mode", LOCAL_SERVICE_MODES)}
         </div>
-        <div class="pool-total"><span>当前外池总量</span><strong data-pool-total aria-live="polite"></strong></div>
-        <p data-pool-hint class="replay-only">按单副本、等容量共享池估算。调整实例数会保留每实例容量。</p>
-        <details {"open" if fields["host_gib"] or fields["limit_gib"] or fields["high_pct"] != "90" or fields["low_pct"] != "80" else ""}>
-          <summary>高级配置 · 水位与资源上限</summary>
+        <div class="pool-preview" aria-live="polite">
+          <div><span>当前全池</span><strong data-pool-total>—</strong></div>
+          <div><span>贡献进程</span><strong data-pool-count>—</strong></div>
+          <div><span>每节点</span><strong data-pool-node>—</strong></div>
+          <div><span data-process-label>每进程</span><strong data-pool-process>—</strong></div>
+        </div>
+        <p data-pool-hint>填写同一共享池的总量。切换部署方式时总量保持不变。</p>
+        <p data-pool-warning class="load-warning" hidden></p>
+        <details {"open" if fields["services"] or fields["host_gib"] or fields["limit_gib"] or fields["high_pct"] != "90" or fields["low_pct"] != "80" else ""}>
+          <summary>高级配置 · 贡献进程与资源上限</summary>
+          {entry("手动指定贡献进程总数", "services", "留空自动推算")}
+          <p>如有 D 侧参与或部分进程不提供内存，请填实际贡献进程数。手动值跨模式保留，清空恢复自动。</p>
           <div class="static-only">
             <div class="inputs">{entry("最忙实例份额 · %", "busy_pct", "默认均分", True)}</div>
             <p>仅用于多实例整批保留。留空按 1 / 实例数均分，100 表示全部集中。</p>
@@ -197,16 +210,12 @@ def editor(fields, icon):
             <p class="moon-only">超过高水位或分配失败时触发驱逐。源码默认 5%，若启动参数 eviction_ratio 为 0.1，请填 10。</p>
           </div>
           <div class="inputs">
-            {entry("已有 / 实例 · GiB", "occupied_gib")}{entry("暂存 / 实例 · GiB", "temporary_gib")}
-            {entry("单实例上限 · GiB", "limit_gib", "可选")}{entry("主机净预算 · GiB", "host_gib", "仅同机时填写")}
+            {entry("已有 / 进程 · GiB", "occupied_gib")}{entry("暂存 / 进程 · GiB", "temporary_gib")}
+            {entry("单进程上限 · GiB", "limit_gib", "可选")}{entry("单节点预算 · GiB", "host_gib", "可选")}
           </div>
-          <p>整机净预算由所有实例共用。跨机请留空，部署时逐机核实。</p>
+          <p>单节点预算是每台主机能分给外池的净容量。各机预算不同时可填最小值保守估算。</p>
         </details>
-      </div>
-      <div class="actions"><button class="primary" data-calculate>计算容量 {icon("arrow")}</button>
-        <button class="link" formaction="/scenario.json">保存输入 JSON</button>
-      </div>
-    </aside>"""
+      </div>"""
 
 
 def _layout_hint(fields):
@@ -262,6 +271,7 @@ def objectives(fields, icon):
           <span class="hbm-on">外池命中率 = 外池复用量 ÷ HBM 未命中的输入量。</span>
           <span class="hbm-off">外池命中率 = 外池复用量 ÷ 全部计分输入量。</span></p>
       </div>
+      {_pool_settings(fields, entry, select)}
       <div class="goal-action">
         <div class="target replay-only">{entry("外池命中目标 · %","external_target_pct","可选，如 85")}</div>
         <div class="goal-text">
@@ -271,11 +281,11 @@ def objectives(fields, icon):
             <button type="button" data-clear-range>恢复自动范围</button>
           </div>
           <details {"open" if expanded else ""}><summary>计算高级设置</summary>
-            <div class="inputs">{entry("每实例步长 · GiB","step_gib")}
+            <div class="inputs">{entry("每进程步长 · GiB","step_gib")}
               <div class="replay-only">{entry("扫描上限 · GiB","max_gib","自动")}</div>
               {extra}
             </div>
-            <p class="replay-only">扫描范围按全池总量填写，最终按每实例步长选档。</p>{grid_note}
+            <p class="replay-only">扫描范围按全池总量填写，最终按每进程步长选档。</p>{grid_note}
           </details>
         </div>
         <button class="primary" data-calculate>计算容量 {icon("arrow")}</button>

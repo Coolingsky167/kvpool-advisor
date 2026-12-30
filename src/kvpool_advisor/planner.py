@@ -7,8 +7,8 @@ from copy import deepcopy
 from . import __version__
 from .advisor import DEFAULT_CAPACITY, max_requests, recommend
 from .ceiling import finalize_replay
-from .capacity_config import capacity_defaults
-from .deployment import A5_DEPLOYMENT, LOCAL_SERVICE_MODES, parse_deployment, pool_deployment
+from .deployment import A5_DEPLOYMENT, LOCAL_SERVICE_MODES, parse_deployment
+from .pool_topology import attach_recommendation, resolve_capacity
 from .layout import build_layout, import_layout
 from .model import A5_MODEL, parse_model
 from .policy import plan_objects, plan_trace_objects
@@ -88,13 +88,14 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
     }
     _fields(scenario, base | allowed, "场景")
     capacity = scenario.get("capacity", {})
-    _fields(capacity, DEFAULT_CAPACITY, "容量参数")
-    capacity = capacity_defaults(capacity)
+    _fields(capacity, {*DEFAULT_CAPACITY, "current_total_gib"}, "容量参数")
+    deployment = {} if manual else parse_deployment(scenario.get("deployment"))
+    capacity, display_capacity, topology = resolve_capacity(capacity, deployment)
     alignment = scenario.get("alignment_bytes", 4096)
     replaying = "replay" in scenario
     report = {
         "version": __version__, "scope": "sequential_replay" if replaying else "static_full_retention",
-        "capacity": capacity, "source": "histogram" if manual else "model",
+        "capacity": display_capacity, "source": "histogram" if manual else "model",
         "assumptions": [
             "顺序回放共享 DRAM 池，静态容量仅供整批留存对照。规划预留和规划水线不参与回放。",
             "按生成顺序逐条执行，包含冷启动，原始并发与速率仅记录。未模拟抢占及异步提交。",
@@ -113,9 +114,10 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
         report.update(allocation=allocation, placements=_placement_cases(allocation, capacity),
                       reverse={"reason": "仅有去重对象清单，缺少逐请求增量。"})
         report["assumptions"].append("导入清单已按完整物理键去重，各桶互不重叠。")
+        report["pool_deployment"] = topology.description("memcache", capacity)
+        attach_recommendation(report, topology)
         return report
 
-    deployment = parse_deployment(scenario.get("deployment"))
     parallel = deployment["tp"] > 1 or deployment["pp"] > 1
     if parallel and imported:
         raise ValueError("导入布局缺少逐层分片信息，不能再按 TP / PP 拆分")
@@ -160,13 +162,14 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
     report["assumptions"].append(
         f'{LOCAL_SERVICE_MODES[service_mode]}，提供 DRAM 的实例数为 {capacity["services"]}。'
     )
-    if replaying:
-        report["pool_deployment"] = pool_deployment(replay_opts["backend"], service_mode)
-        if capacity["services"] != 1:
-            report["assumptions"].append(
-                "共享池均分估算，单副本。仅 P 写入，各实例等容量。未模拟分片偏载、跨机路由或 D 侧回写。"
-                "主机净预算仅适用于这些实例同机部署，跨机时需逐机核实。"
-            )
+    info = topology.description(replay_opts["backend"] if replaying else "memcache", capacity)
+    report["pool_deployment"] = info
+    report["assumptions"].extend(info["notes"])
+    if capacity["services"] != 1:
+        report["assumptions"].append(
+            "共享池按等容量贡献进程估算。仅 P 写入，未模拟跨机路由、实际分片偏载或 D 侧回写。"
+            "每节点净预算按贡献进程最多的节点核对。"
+        )
     if dataset is not None:
         load = dataset["workload"]
         if dataset["context_warning"]:
@@ -262,7 +265,7 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
 
         finalize_replay(report)
         report["replay"]["capacity_overview"] = capacity_overview(report["replay"], layout)
-        return report
+    attach_recommendation(report, topology)
     return report
 
 

@@ -316,6 +316,7 @@ def plan_single(scenario, dep, capacity, opts, *, replay_cache=None, cache_only=
                             total_requests=info["total_requests"], trace_source=opts["trace_source"],
                             average_input=info["average_input"])
     result["warnings"].extend(notes)
+    capacity = {k: public(v) if isinstance(v, Fraction) else v for k, v in capacity.items()}
     return dict(version=__version__, source=source, scope="single_pool_replay", assumptions=notes,
                 deployment=dep, capacity=capacity, model=model, workload=info["workload"],
                 layout={"block_size": block, "full_key_bytes": public(cost)}, replay=result)

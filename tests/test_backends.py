@@ -15,7 +15,7 @@ from kvpool_advisor.web import example_fields, scenario_from_form
 
 def scenario(gib=128):
     return scenario_from_form(dict(example_fields("/replay/q38-32-warm"), min_gib=str(gib),
-                                   max_gib=str(gib), current_gib=str(gib)))
+                                   max_gib=str(gib), current_total_gib=str(gib)))
 
 
 class BackendTests(TestCase):

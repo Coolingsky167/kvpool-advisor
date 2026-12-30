@@ -2,16 +2,16 @@
 
 **总体架构 · 设计评审版**　[返回项目首页](../README.md) · [分阶段设计](roadmap.md) · [V1 范围与容量建议](v1-proposal.md) · [统一数据契约](contracts/data-contracts.md)
 
-本文描述模块边界与长期设计，部分接口是设计草案。V1.6.2 支持静态整批保留、串行与单 P 并发回放、TP 和 PP 分片、共享池多实例换算，以及 MemCache 和 Mooncake Store 两种纯 DRAM 后端。实现入口见[开发交接](../AGENTS.md)。SSD 分层与联合反推仍在规划中。
+本文描述模块边界与长期设计，部分接口是设计草案。V1.7.0 支持静态整批保留、串行与单 P 并发回放、TP 和 PP 分片、共享池多实例换算，以及 MemCache 和 Mooncake Store 两种纯 DRAM 后端。实现入口见[开发交接](../AGENTS.md)。SSD 分层与联合反推仍在规划中。
 
 ### 从一条请求追到推荐容量
 
-以 [32 组 PC90 预热](../examples/qwen38-pc90/v1.6.2/README.md) 为例。TP4 × PP1 决定一条请求的 KV 如何分片。standalone 单实例决定谁向共享池提供内存。两者独立配置。
+以 [32 组 PC90 预热](../examples/qwen38-pc90/v1.6.2/README.md) 为例。TP4 × PP1 决定一条请求的 KV 如何分片。[外池拓扑换算](../src/kvpool_advisor/pool_topology.py)独立处理全池总量、物理节点和贡献进程。独立部署默认每节点 1 个 Provider，融合部署默认单 P 的每个 Worker 注册一份。实际贡献进程数可覆盖。拓扑只改变容量分配、资源约束和可配置步长，不能直接再乘一次模型总量。
 
 1. **02–04 计算布局。** [模型布局](../src/kvpool_advisor/catalog_layout.py)根据缓存精度和页对齐规则计算块长。[并行布局](../src/kvpool_advisor/parallel.py)把逻辑组映射到写入者和物理键，保留单卡槽大小供 HBM 预算使用。
 2. **05–06 模拟请求。** [单 P 调度器](../src/kvpool_advisor/concurrent.py)按负载、单步预算和 HBM 工作空间推进请求。预热先建缓存，正式请求才计入命中率。可恢复长度取决于完整前缀与对应状态是否已发布。
 3. **07 维护物理键。** [后端适配](../src/kvpool_advisor/backends.py)处理 MemCache 的 PLE 空阶段占位。[分片读写](../src/kvpool_advisor/sharded_pool.py)将组操作展开为物理键操作，只有必要分片齐全才能恢复该组。占位在外池计费，单卡 HBM 预算保持不变。
-4. **08 选择可配置的容量。** 每档独立回放。[取整建议](../src/kvpool_advisor/recommendation.py)保留首个达标档，仅在取整档已回放、资源允许且命中率未下降时采用该档。例中首档为 165 GiB，建议为 168 GiB，当前配置 200 GiB 单独评估。
+4. **08 选择可配置的容量。** 每档独立回放。[取整建议](../src/kvpool_advisor/recommendation.py)保留首个达标档，仅在取整档已回放、资源允许且命中率未下降时采用该档。单机独立部署时首档为 165 GiB，建议为 168 GiB，当前配置 200 GiB 单独评估。
 
 多卡的物理键可以分别被驱逐。MemCache 的驱逐顺序仍用全局 LRU 近似。对照范围见[并行与块长核对](review/v1.6.2-pp.md)和[双后端回归](review/v1.5-deployment.md)。
 

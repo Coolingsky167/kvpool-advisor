@@ -72,7 +72,7 @@ class DeploymentWebTests(unittest.TestCase):
             src = f"r1_chat_{groups}"
             f = _Form(self.request(f"/replay/r1-{groups}")).fields
             self.assertEqual((f["model_id"], f["kv_dtype"]), ("ref:deepseek-r1", "fp8_int8"))
-            self.assertEqual(f["current_gib"], defaults("ref:deepseek-r1")["current_gib"])
+            self.assertEqual(f["current_total_gib"], defaults("ref:deepseek-r1")["current_total_gib"])
             self.assertEqual((f["external_target_pct"], f["accounting"], f["hbm_enabled"]), ("", "pool", "false"))
             self.assertEqual(f["trace_source"], src)
             for goal, hbm in (("static", "false"), ("replay", "false"), ("external", "true")):
@@ -301,7 +301,7 @@ class DeploymentWebTests(unittest.TestCase):
 
     def test_q38_ceilings_and_cached_window_are_based_on_formal_tokens(self):
         for groups, cold, cold_blocks in ((1, "88.14%", 124 * 65 + 3 * 64), (32, "65.64%", 6145)):
-            fields = {**example_fields(f"/replay/q38-{groups}"), "current_gib": "300",
+            fields = {**example_fields(f"/replay/q38-{groups}"), "current_total_gib": "300",
                       "min_gib": "300", "max_gib": "300"}
             for warm in (False, True):
                 with self.subTest(groups=groups, warm=warm):
@@ -412,7 +412,7 @@ class DeploymentWebTests(unittest.TestCase):
     def test_only_calculate_warms_cache_and_target_reuses_it(self):
         fields = {**defaults("ref:deepseek-r1"), "analysis": "external", "hbm_enabled": "false",
                   "external_target_pct": "50", "block_size": "512", "data_num": "8", "prefix_num": "2",
-                  "max_gib": "4", "current_gib": "2", "input_len": "8192"}
+                  "max_gib": "4", "current_total_gib": "2", "input_len": "8192"}
         self.request("/retarget", fields, 409)
         scenario, = json.loads(self.request("/scenario.json", fields))
         self.assertEqual(scenario["deployment"]["block_alignment"], 512)

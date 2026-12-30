@@ -55,7 +55,7 @@ class ParallelReplayTests(unittest.TestCase):
 
     def test_automatic_bf16_pp2_fits_scan_limit(self):
         item = flash(tp="4", pp="2", recurrent="bf16_fp16", block_size="auto",
-                     current_gib="200", min_gib="200", max_gib="200")
+                     current_total_gib="200", min_gib="200", max_gib="200")
         result = plan(item)
         self.assertEqual(result["replay"]["current"]["external_tokens"], 15073280)
         self.assertEqual(result["layout"]["parallel"]["pp_lookup"]["placeholder_key_bytes"], 512 * 1024)
@@ -143,7 +143,7 @@ class ParallelReplayTests(unittest.TestCase):
         for tp, first, peak in [(1, 205, 235221184512), (2, 208, 239643303936), (4, 207, 239943745536)]:
             with self.subTest(tp=tp):
                 r = plan(flash(tp=str(tp), pp="1", min_gib=str(first - 1), max_gib=str(first),
-                               current_gib=str(first)))["replay"]
+                               current_total_gib=str(first)))["replay"]
                 main, state = min(tp, 2), tp * 4
                 self.assertEqual(r["selected_gib"], first)
                 self.assertEqual(r["reference"]["peak_bytes"], peak)
@@ -157,7 +157,7 @@ class ParallelReplayTests(unittest.TestCase):
                 self.assertEqual(point["failures"] + point["warmup"]["failures"], 0)
 
     def test_tp2_209_now_preserves_group_four(self):
-        r = plan(flash(pp="1", min_gib="209", max_gib="209", current_gib="209"))["replay"]
+        r = plan(flash(pp="1", min_gib="209", max_gib="209", current_total_gib="209"))["replay"]
         first = r["schedule"]["eviction_events"][0]
         self.assertEqual((first["phase"], first["step"], first["keys"], first["evicted"]),
                          ("R", 133, 10744, 1193))
@@ -167,7 +167,7 @@ class ParallelReplayTests(unittest.TestCase):
     def test_pp2_scope_and_effect_of_warm_prefix_eviction(self):
         for tp, keys, quota in [(1, 314, 34), (2, 628, 69), (4, 948, 105)]:
             with self.subTest(tp=tp):
-                args = dict(tp=str(tp), pp="2", prefix_num="1", current_gib="6", min_gib="5")
+                args = dict(tp=str(tp), pp="2", prefix_num="1", current_total_gib="6", min_gib="5")
                 z = plan(flash(**args, max_gib="8"))
                 r = z["replay"]
                 self.assertEqual(r["selected_gib"], 6)
@@ -189,7 +189,7 @@ class ParallelReplayTests(unittest.TestCase):
                 self.assertTrue(all(row["external_tokens"] == 65 * 1792 for row in r["trace"]))
 
     def test_pp2_tp4_memcache_estimate_and_verified_recommendation(self):
-        args = dict(tp="4", pp="2", min_gib="208", max_gib="216", current_gib="208")
+        args = dict(tp="4", pp="2", min_gib="208", max_gib="216", current_total_gib="208")
         z = plan(flash(**args))
         r = z["replay"]
         overhead = 815 * 4 * 1792 * 256 * 2 * 2
@@ -259,7 +259,7 @@ class ParallelReplayTests(unittest.TestCase):
                 plan(item, replay_cache=c, cache_only=True)
 
     def test_210_gib_partial_miss_and_which_trace_is_shown(self):
-        z = plan(flash(current_gib="210", min_gib="210", max_gib="210"))
+        z = plan(flash(current_total_gib="210", min_gib="210", max_gib="210"))
         r = z["replay"]
         self.assertIsNone(r["selected_gib"])
         self.assertEqual(r["trace_gib"], 210)
@@ -275,7 +275,7 @@ class ParallelReplayTests(unittest.TestCase):
     def test_suppliers_are_independent_from_parallelism(self):
         params = dict(prefix_num="1", data_num="4", min_gib="4", max_gib="8")
         single = plan(flash(**params))
-        multi = plan(flash(**params, services="4", current_gib="32", local_service_mode="in_process"))
+        multi = plan(flash(**params, services="4", current_total_gib="128", local_service_mode="in_process"))
         self.assertEqual(multi["layout"], single["layout"])
         self.assertEqual(multi["replay"]["distribution"]["current_total_gib"], 128)
         self.assertEqual(multi["replay"]["selected_gib"], 8)
@@ -286,7 +286,9 @@ class ParallelReplayTests(unittest.TestCase):
         fields = _switch_model(before, "ref:qwen3.8-flash-next")
         for name in ("tp", "pp", "data_num", "concurrency", "prefix_num"):
             self.assertEqual(fields[name], before[name])
-        self.assertEqual(fields["services"], "1")
+        self.assertEqual(fields["services"], "")
+        self.assertEqual(fields["current_total_gib"], before["current_total_gib"])
+        self.assertEqual(plan(scenario_from_form(dict(fields, analysis="static")))["capacity"]["services"], 1)
         self.assertEqual(scenario_from_form(fields)["deployment"]["tp"], 4)
 
     def test_uneven_shards_render_consistently_in_static_and_replay(self):

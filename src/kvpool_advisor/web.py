@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 from .advisor import DEFAULT_CAPACITY
+from . import topology_report
 from .backends import DEFAULT_BACKEND, MOONCAKE_EVICTION_PCT
 from .catalog import CatalogProfile, PREFIX
 from .catalog_layout import infer_qsa_block
@@ -39,7 +40,7 @@ _R1_EXAMPLES = {"/replay/r1-1": "r1_chat_1", "/replay/r1-32": "r1_chat_32"}
 _Q38_MODEL = PREFIX + "qwen3.8-flash-next"
 _Q38_EXAMPLES = {f"/replay/q38-{group}{suffix}": group
                  for group in ("1", "32") for suffix in ("", "-warm", "-bf16")}
-_EXAMPLE_PATHS = {*REPLAY_EXAMPLES, *_R1_EXAMPLES, *_Q38_EXAMPLES}
+_EXAMPLE_PATHS = {*REPLAY_EXAMPLES, *_R1_EXAMPLES, *_Q38_EXAMPLES, *topology_report.SCENARIOS}
 
 
 def defaults(model_id=DEFAULT_MODEL):
@@ -48,11 +49,13 @@ def defaults(model_id=DEFAULT_MODEL):
     scenario = new_catalog_scenario(profile) if library else profile.scenario(profile.model["weight_format"])
     model = scenario["catalog" if library else "model"]
     dep = scenario["deployment"]
+    cap = scenario["capacity"]
     fields = {
         "model_id": model_id, "weight_format": model["weight_format"],
         "kv_dtype": model["kv"] if library else dep["kv_dtype"], "local_service_mode": "standalone",
         **{k: str(PC90_WORKLOAD[k]) for k in _LOAD_FIELDS},
-        **{k: "" if v is None else str(v) for k, v in scenario["capacity"].items()},
+        **{k: "" if v is None else str(v) for k, v in cap.items() if k != "current_gib"},
+        "nodes": "1", "services": "", "current_total_gib": str(cap["current_gib"] * cap["services"]),
         "busy_pct": "", "shared_tokens": "", "command": "", "analysis": "external", "hbm_source": "budget",
         **_FORM_DEFAULTS, "grid_mode": "auto", "min_gib": "",
         **{k: "" if v is None else str(v) for k, v in DEFAULT_REPLAY.items() if k in _REPLAY_FIELDS},
@@ -73,10 +76,13 @@ def defaults(model_id=DEFAULT_MODEL):
 
 
 def example_fields(path):
+    if path in topology_report.SCENARIOS:
+        base, overrides = topology_report.SCENARIOS[path]
+        return {**example_fields(base), **overrides}
     if path in _Q38_EXAMPLES:
         if path.endswith("-bf16"):
             return {**defaults(_Q38_MODEL), "hbm_enabled": "false", "prefix_num": _Q38_EXAMPLES[path],
-                    "prefix_test": "true", "tp": "4", "pp": "1", "current_gib": "200",
+                    "prefix_test": "true", "tp": "4", "pp": "1", "current_total_gib": "200",
                     "kv_dtype": "bf16_fp16", "index": "bf16_fp16", "recurrent": "bf16_fp16",
                     "block_size": "auto", "mode": "fixed", "external_target_pct": "88"}
         warm = path.endswith("-warm")
@@ -176,18 +182,22 @@ def scenario_from_form(fields):
         raise ValueError("请选择容量规划目标")
     cap = base["capacity"]
     base["deployment"].update(local_service_mode=fields["local_service_mode"],
-                              tp=numeric("tp", True), pp=numeric("pp", True))
-    for key in cap:
+                              tp=numeric("tp", True), pp=numeric("pp", True), nodes=numeric("nodes", True))
+    cap.pop("current_gib")
+    cap.pop("services")
+    for key in list(cap):
         if key == "busy_pct":
-            multi = numeric("services", integer=True) > 1
-            if fields["analysis"] == "static" and multi and fields[key].strip():
+            if fields["analysis"] == "static" and fields[key].strip():
                 cap[key] = numeric(key)
             else:
-                cap[key] = "equal" if multi else 100
+                cap[key] = "equal"
         elif key in ("host_gib", "limit_gib") and not fields[key].strip():
             cap[key] = None
         else:
-            cap[key] = numeric(key, integer=key == "services")
+            cap[key] = numeric(key)
+    cap["current_total_gib"] = numeric("current_total_gib")
+    if fields["services"].strip():
+        cap["services"] = numeric("services", True)
     if isinstance(profile, CatalogProfile):
         base["catalog"]["kv"] = fields["kv_dtype"]
         for key in ("index", "recurrent", "window_policy"):
@@ -221,7 +231,8 @@ def _switch_model(fields, model_id):
     if fields["model_id"] == model_id:
         return fields.copy()
     new = defaults(model_id)
-    for key in (*DEFAULT_CAPACITY, *_LOAD_FIELDS, "command", "shared_tokens", "local_service_mode",
+    for key in (*(DEFAULT_CAPACITY.keys() - {"current_gib"}), "nodes", "current_total_gib",
+                *_LOAD_FIELDS, "command", "shared_tokens", "local_service_mode",
                 *(_REPLAY_FIELDS - {"hbm_blocks", "hbm_source", "local_states"}), *_FORM_DEFAULTS):
         new[key] = fields[key]
     if not new["hbm_gib"].strip():
@@ -284,6 +295,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self._reply(_SCRIPT, mime="text/javascript")
         # Fixed, read-only regression artifacts from the source checkout.
         # Never interpolate a request path into a filesystem path.
+        if self.path in topology_report.PAGES:
+            if not topology_report.DATA.is_file():
+                return self.send_error(404)
+            return self._reply(topology_report.comparison_page(topology_report.PAGES[self.path]))
         report = {"/reports/pc90-pp/": "compare.html",
                   "/reports/pc90-pp/compare.js": "compare.js",
                   "/reports/pc90-pp/bf16.js": "bf16.js",
@@ -350,6 +365,20 @@ class LocalHandler(BaseHTTPRequestHandler):
             if "backend" not in form and form.get("local_service_mode") == ["standalone"]:
                 # Pre-1.5 standalone tabs never exposed the count.
                 form.update(services=["1"], busy_pct=[""])
+            if "current_gib" in form and "current_total_gib" not in form and "nodes" not in form:
+                # 旧页面的数值为每进程容量。先换算成总量，切换模型和导出时也不重复相乘。
+                per = form.pop("current_gib")[0]
+                count = form.get("services", [""])[0]
+                if not count.isascii() or not count.isdigit() or len(count) > 16 or int(count) <= 0:
+                    raise ValueError("贡献进程数必须为正整数")
+                try:
+                    value = Decimal(per)
+                    if len(per) > 32 or not value.is_finite() or abs(value.adjusted()) > 308:
+                        raise ValueError("每进程容量数值超出范围")
+                    form["current_total_gib"] = [str(value * int(count))]
+                except InvalidOperation:
+                    raise ValueError("请检查旧页面的每进程容量") from None
+                form["nodes"] = ["1"]
             for key in ("prefix_test", "dp", "scheduler", "backend", "mooncake_eviction_pct", "tp", "pp"):
                 form.setdefault(key, [fields[key]])
             if form.get("analysis") == ["replay"]:

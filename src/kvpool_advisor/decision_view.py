@@ -6,6 +6,7 @@ from html import escape
 from .capacity_view import grouped, number
 from .ceiling import pct
 from .parallel_view import pp_lookup_note
+from .topology_view import topology_panel
 
 
 def _scenario(report):
@@ -102,6 +103,7 @@ def _split(report):
     return f"""<div class="dv-split">
       <strong>{allocation}</strong>
       <span>{escape(deployment["owner"])} · <code>{escape(deployment["parameter"])}</code></span>
+      {topology_panel(report)}
       {'<small>' + ''.join(info) + '</small>' if info else ''}
     </div>"""
 
@@ -113,6 +115,9 @@ def sizing_note(rec, sampled, explore=False):
     scope = "样本内" if sampled else "扫描内"
     label = "最高命中首档" if explore else "首个达标档"
     start = f'{scope}{label} {number(rec["first_gib"])} GiB。'
+    if rec.get("reserve_base_gib") is not None:
+        return (start + f'参考点 {number(rec["reserve_base_gib"])} GiB 已达到相同命中率，'
+                f'按进程均分后已含 {rec["reserve_gib"]} GiB 预留，不再加一档。')
     if rec["fallback"]:
         why = {"untested": "未在扫描中实算", "infeasible": "不满足资源或写入约束",
                "regression": "未达标或命中率回落"}[rec["fallback"]]
@@ -250,5 +255,5 @@ def decision(report, interactive=False):
         <div><span>{rate_label}</span><b>{pct(rate)}</b><small>{subtitle}</small></div>
         <div><span>{current_label}</span><b>{current_rate}</b><small>{current_note}</small></div>
       </div>
-      {_tier_contribution(r)}{_split(report)}{explanation}{compatibility}{_targets(summary, target, sampled, interactive)}
+      {_tier_contribution(r)}{explanation}{_split(report)}{compatibility}{_targets(summary, target, sampled, interactive)}
     </div>"""

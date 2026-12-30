@@ -60,6 +60,11 @@ def parse_capacity(raw: dict) -> dict:
     if c["busy_pct"] == "equal":
         c["busy_pct"] = Fraction(100, n)
     for field, value in c.items():
+        # 拓扑换算可能得到无限循环小数，保留分数直到判定步长和预算之后。
+        if field in ("current_gib", "host_gib") and isinstance(value, Fraction):
+            if value < 0:
+                raise ValueError(f"{field} 不能为负")
+            continue
         if field == "services" or (field == "busy_pct" and isinstance(value, Fraction)) or (
                 value is None and field in {"busy_pct", "limit_gib", "host_gib"}):
             continue

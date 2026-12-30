@@ -201,7 +201,9 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
         simulation = {k: v for k, v in opts.items() if k not in ("target_pct", "external_target_pct")}
         # Ownership labels change the deployment instructions, never the
         # simulated access stream of a shared pool with the same suppliers.
-        inference = {k: v for k, v in deployment.items() if k != "local_service_mode"}
+        inference = {k: v for k, v in deployment.items() if k not in ("local_service_mode", "nodes")}
+        # 共享池的等价上限和每进程容量可能为分数。缓存键保留其精确表示。
+        grid = {k: str(Fraction(str(v))) if v is not None else None for k, v in grid.items()}
         inputs = (backend.revision, layout, inference, load, mode, alignment, grid, simulation)
         with replay_cache.measurements(inputs, evaluate, cache_only=cache_only) as reuse:
             result = scan(reuse, capacity, opts, work_per_run=work, largest_key_bytes=largest_key,

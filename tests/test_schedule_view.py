@@ -88,7 +88,7 @@ class ScheduleViewTests(TestCase):
 
     def test_eviction_links_match_chart_totals_in_live_and_exported_results(self):
         fields = dict(example_fields("/replay/8b"), prefix_test="true", data_num="8", prefix_num="4",
-                      input_len="8192", max_gib="2", current_gib="2", concurrency="4")
+                      input_len="8192", max_gib="2", current_total_gib="2", concurrency="4")
         report = plan(scenario_from_form(fields))
         events = report["replay"]["schedule"]["eviction_events"]
         ids = [f'{e["phase"]}{e["step"]}' for e in events]

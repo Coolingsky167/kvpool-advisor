@@ -7,9 +7,11 @@ from pathlib import Path
 
 from . import __version__
 from .backends import get_backend
+from .capacity_config import number as capacity_number, public
 from .deployment import LOCAL_SERVICE_MODES
 from .parallel_view import parallel_text, pp_lookup_note
 from .decision_view import sizing_note
+from .topology_view import topology_text
 from .catalog import DIRECTORY, get_profile
 from .catalog_layout import infer_qsa_block
 from .ceiling import pct
@@ -22,7 +24,7 @@ _REPLAY_ARGS = ("accounting", "scheduler", "backend", "mooncake_eviction_pct", "
                 "hbm_gib", "hbm_blocks", "local_states", "high_pct", "low_pct",
                 "target_pct", "external_target_pct", "max_gib", "min_gib", "grid_mode")
 _RETIRED = ("warmup_pct", "trace_source", "single_block_size")
-_CAPACITY_ARGS = ("services", "busy_pct", "current_gib", "host_gib", "step_gib",
+_CAPACITY_ARGS = ("services", "busy_pct", "current_gib", "current_total_gib", "host_gib", "step_gib",
                   "limit_gib", "occupied_gib", "temporary_gib")
 _RETIRED_HINT = "此回放模式已停用。请使用 MemCache 部署估算，真实轨迹请用 --dataset-trace。"
 
@@ -55,13 +57,18 @@ def _arguments():
     parser.add_argument("--max-num-batched-tokens", type=int, help="覆盖目录模型的单步调度预算")
     parser.add_argument("--mode", choices=MODES, help="覆盖混合模型的状态或滑窗保存策略")
     parser.add_argument("--local-service-mode", choices=LOCAL_SERVICE_MODES, help="独立提供或进程内提供 DRAM")
-    parser.add_argument("--services", type=int, help="同一共享池中实际贡献 DRAM 的等容量实例数，默认 1")
+    parser.add_argument("--nodes", type=int, help="同一外池的物理节点数，默认 1，按均衡放置估算")
+    parser.add_argument("--services", type=lambda v: v if v == "auto" else int(v),
+                        help="手动指定贡献进程总数，auto 采用每节点一个独立进程或每个 P 侧 Worker 一份")
     parser.add_argument("--limit-gib", type=float, help="单实例最大注册容量（GiB）")
     parser.add_argument("--occupied-gib", type=float, help="每实例固定已有占用（GiB）")
     parser.add_argument("--temporary-gib", type=float, help="每实例暂存量（GiB）")
     parser.add_argument("--busy-pct", type=float, help="最忙实例承担的新增字节百分比，单实例为 100")
-    parser.add_argument("--current-gib", type=float, help="每个实例当前注册量（GiB）")
-    parser.add_argument("--host-gib", type=float, help="所有实例共用的主机可注册净预算（GiB）")
+    current = parser.add_mutually_exclusive_group()
+    current.add_argument("--current-total-gib", "--total-gib", type=float,
+                         help="所有物理节点共享的外池 DRAM 总量（GiB），切换部署方式时保持不变")
+    current.add_argument("--current-gib", type=float, help="兼容旧输入，每个贡献进程当前注册量（GiB）")
+    parser.add_argument("--host-gib", type=float, help="每台节点的可注册净预算（GiB），按进程最多的节点检查")
     parser.add_argument("--step-gib", type=float, help="注册步长（GiB）")
     # Keep old commands diagnosable without offering a second estimator.
     parser.add_argument("--accounting", help=argparse.SUPPRESS)
@@ -108,6 +115,45 @@ def _dataset_scenario(item, args):
     item["dataset_trace"] = ref
     size = dataset_info(ref)["block_size"]
     item["deployment"].update(block_alignment=size, max_batched_tokens=max(size, 4096))
+
+
+def _capacity_inputs(row, args):
+    """新输入优先使用全池总量。旧文件显式切回自动进程数时保留原总量。"""
+    manual_count = args.services not in (None, "auto")
+    # 只有旧容量参数的命令须保留原来的每进程语义，即使同时传了部署模式。
+    old_cli = ((manual_count or args.current_gib is not None) and args.nodes is None
+               and args.current_total_gib is None and args.services != "auto")
+    new_input = not args.config and not old_cli
+    if new_input or args.services == "auto":
+        cap = row.setdefault("capacity", {})
+        if not isinstance(cap, dict):
+            raise ValueError("capacity 需要 JSON 对象")
+        if "current_gib" in cap and "current_total_gib" in cap:
+            raise ValueError("全池 current_total_gib 与每进程 current_gib 只能填写一个")
+        old_n = cap.get("services", 1)
+        if type(old_n) is not int or old_n < 1:
+            raise ValueError("贡献进程数 services 必须是正整数")
+        if args.current_gib is None and "current_gib" in cap:
+            cap["current_total_gib"] = public(capacity_number("current_gib", cap.pop("current_gib")) * old_n)
+        cap.pop("services", None)
+        if new_input or (old_n == 1 and cap.get("busy_pct") == 100):
+            cap.pop("busy_pct", None)
+        if isinstance(row.get("deployment"), dict):
+            row["deployment"].setdefault("nodes", 1)
+    for name in _CAPACITY_ARGS:
+        value = getattr(args, name)
+        if value is None or (name == "services" and value == "auto"):
+            continue
+        cap = row.setdefault("capacity", {})
+        if not isinstance(cap, dict):
+            raise ValueError("capacity 需要 JSON 对象")
+        if name == "current_total_gib":
+            cap.pop("current_gib", None)
+        elif name == "current_gib":
+            cap.pop("current_total_gib", None)
+        cap[name] = value
+    if manual_count and args.busy_pct is None and not args.config:
+        row["capacity"].pop("busy_pct", None)
 
 
 def _scenarios(args):
@@ -207,20 +253,13 @@ def _scenarios(args):
             if changes.get("backend") == "memcache":
                 row["replay"].pop("mooncake_eviction_pct", None)
             row["replay"].update(changes)
-        for key in ("local_service_mode", "tp", "pp"):
+        for key in ("local_service_mode", "tp", "pp", "nodes"):
             value = getattr(args, key)
             if value is not None:
                 if "objects" in row or not isinstance(row.get("deployment"), dict):
                     raise ValueError("部署模式需要完整的模型与部署配置")
                 row["deployment"][key] = value
-        for name in _CAPACITY_ARGS:
-            value = getattr(args, name)
-            if value is not None:
-                if not isinstance(row.get("capacity", {}), dict):
-                    raise ValueError("capacity 需要 JSON 对象")
-                row.setdefault("capacity", {})[name] = value
-        if args.services and args.busy_pct is None and not args.config:
-            row["capacity"]["busy_pct"] = "equal" if args.services > 1 else 100
+        _capacity_inputs(row, args)
     return items
 
 
@@ -230,6 +269,7 @@ def _capacity_lines(report):
     compare = multiple and r["busy_pct"] < 100
     status = "条件试配" if r["feasible"] else "超出资源约束"
     lines = [f'外池 DRAM 总需求 {r["total_gib"]} GiB（{c["services"]} 个实例，{status}）']
+    lines.extend(topology_text(report))
     if multiple:
         lines.append(f'每个实例注册 {r["required_gib"]} GiB，最忙实例承担 {r["busy_pct"]}% 新增分配')
     current = "当前每个实例" if multiple else "当前"
@@ -283,6 +323,7 @@ def _replay_text(title, report):
         summary = r["capacity_overview"]
         lines.append(f'{config["mode"]} · {config["owner"]}，当前 {dist["services"]} × '
                      f'{report["capacity"]["current_gib"]} GiB = {dist["current_total_gib"]} GiB。')
+        lines.extend(topology_text(report))
         if opts["backend"] == "mooncake":
             lines.append("Mooncake Store 读租约按调度轮次近似，未模拟真实时延。")
         if summary.get("pp_lookup"):
@@ -422,7 +463,7 @@ def main(argv=None):
             if args.model is not None:
                 raise ValueError("web 模式请在页面选择模型")
             if any(getattr(args, k) is not None for k in (
-                "config", "aisbench", "prefix_num", "prefix_test", "mode", "local_service_mode", "tp", "pp", *_CAPACITY_ARGS,
+                "config", "aisbench", "prefix_num", "prefix_test", "mode", "local_service_mode", "tp", "pp", "nodes", *_CAPACITY_ARGS,
                 "format", "output", "dataset", "dataset_trace", "dataset_mode",
                 "dataset_block_size", "kv_dtype", "block_size", "mamba_ssm_cache_dtype",
                 "max_num_batched_tokens", *_REPLAY_ARGS, *_RETIRED

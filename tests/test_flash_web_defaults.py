@@ -27,13 +27,13 @@ class FlashWebDefaultsTests(TestCase):
         form = defaults(R1)
         form.update(analysis="external", scheduler="concurrent", hbm_enabled="false",
                     external_target_pct="85", prefix_num="32", prefix_test="true",
-                    dp="2", concurrency="17", repeat_rate="0.75", current_gib="200")
+                    dp="2", concurrency="17", repeat_rate="0.75", current_total_gib="200")
         for old_block in ("128", "512"):
             form["block_size"] = old_block
             switched = _switch_model(form, FLASH)
             self.assertEqual((switched["block_size"], switched["chunk_budget"]), ("1792", "8192"))
             for name in ("analysis", "scheduler", "hbm_enabled", "external_target_pct", "prefix_num",
-                         "prefix_test", "dp", "concurrency", "repeat_rate", "current_gib"):
+                         "prefix_test", "dp", "concurrency", "repeat_rate", "current_total_gib"):
                 self.assertEqual(switched[name], form[name], name)
             self.assertEqual(_switch_model(switched, R1)["block_size"], defaults(R1)["block_size"])
 

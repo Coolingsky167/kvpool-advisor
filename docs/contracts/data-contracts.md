@@ -4,6 +4,19 @@
 
 本页规定七份模块设计共同遵守的语义。字段名用于讨论，允许模块内使用别名。技术选型和序列化格式留到开发阶段。跨模块只传值和标识，原生框架对象、设备指针和存储客户端留在适配器内。
 
+## V1.7 外池拓扑输入与报告
+
+| 字段 | 语义 |
+| --- | --- |
+| `deployment.nodes` | 物理节点数，默认 1。`deployment.local_service_mode` 取 `standalone` 或 `in_process` |
+| `capacity.current_total_gib` | 所有贡献进程合计的全池总量。与历史每进程字段 `capacity.current_gib` 互斥 |
+| `capacity.services` | 正整数时手动覆盖贡献进程总数。新输入省略时，独立部署按节点数，融合部署按单 P 的 TP × PP |
+| `capacity.host_gib` | 单台主机可注册的净预算。按贡献进程最多的那台核对，原值保留在报告 |
+| `pool_deployment` | 物理节点、单 P 的 Worker 数、实际用于估算的贡献进程数与来源，以及当前和推荐容量分配 |
+| `pool_deployment.current` 和 `pool_deployment.recommendation` | 全池 `total_gib`、每节点 `per_node_gib`、每贡献进程 `each_gib` 与分组 `node_groups`。不均分时 `per_node_gib` 为空，分组列出各类机器的数量、进程数及容量。无解时推荐分配为空 |
+
+所有容量按 GiB。报告的 `capacity.current_gib` 是换算后的单进程值，保存输入场景时保留用户给定的总量。回放层只消费已换算的容量和约束，分配表在选档完成后组装。详见[部署拓扑验证](../../examples/qwen38-pc90/v1.7.0/README.md)。
+
 ## 1. 场景与证据
 
 每份输入和产物都带场景标识、契约版本、适配器及版本、上游输入指纹、覆盖的实例和统计窗口。工作负载还需要初始池状态、预热方式和请求顺序。切换模型、有效配置、框架版本或并行拓扑后，只有对应指纹仍一致的中间产物可以复用。冷起须同时说明本地缓存和外池如何处理。

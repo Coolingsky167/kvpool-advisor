@@ -184,7 +184,13 @@ class CliIntegrationTests(unittest.TestCase):
             report = Path(temp) / "结果.json"
             self.call_cli("template", "-o", scenario, launcher=True)
             configs = json.loads(scenario.read_text(encoding="utf-8"))
-            self.assertEqual(configs, [a5_scenario(1), a5_scenario(32)])
+            expected = [a5_scenario(1), a5_scenario(32)]
+            for item in expected:
+                item["deployment"]["nodes"] = 1
+                cap = item["capacity"]
+                cap["current_total_gib"] = cap.pop("current_gib") * cap.pop("services")
+                cap.pop("busy_pct")
+            self.assertEqual(configs, expected)
             self.call_cli("plan", "--config", scenario, "--format", "json", "-o", report)
             results = json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(results, [plan(config) for config in configs])

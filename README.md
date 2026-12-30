@@ -1,8 +1,8 @@
 # KV Pool 容量规划工具
 
-给定模型、请求负载、TP、PP、单卡 HBM 预算和目标外池命中率，估算 **整个共享池需要多少 DRAM、每个实例配多少，以及更小一档为何不达标**。V1.6.2 支持 MemCache 和 Mooncake Store 两种后端的分片回放。所有推荐值都依赖输入和建模假设，尚未完成 A5 实机校准。
+给定模型、负载、并行度和命中目标，估算 **整个共享池需要多少 DRAM、每台机器预留多少、每个进程注册多少**。V1.7.0 直接输入全池总量，切换 `standalone` 和 `in_process` 时这笔总量保持不变。支持 MemCache 和 Mooncake Store 纯 DRAM 回放，尚未完成 A5 实机校准。
 
-[使用说明](docs/usage.md) · [V1.6.2 两组 PC90 数据](examples/qwen38-pc90/v1.6.2/README.md) · [并行与块长核对](docs/review/v1.6.2-pp.md) · [双后端回归](examples/qwen38-pc90/v1.6.1/README.md) · [开发交接与回归检查](AGENTS.md) · [后续计划](docs/roadmap.md)
+[图解使用步骤](#图解使用步骤) · [使用说明](docs/usage.md) · [V1.7 两组 PC90 部署验证](examples/qwen38-pc90/v1.7.0/README.md) · [V1.6.2 两组 PC90 数据](examples/qwen38-pc90/v1.6.2/README.md) · [并行与块长核对](docs/review/v1.6.2-pp.md) · [双后端回归](examples/qwen38-pc90/v1.6.1/README.md) · [开发交接与回归检查](AGENTS.md) · [后续计划](docs/roadmap.md)
 
 ## 从仓库启动
 
@@ -27,46 +27,61 @@ python run.py web --port 61120 --open
 | 模型与精度 | Qwen3.8-Flash-Next，KV、索引和递归状态都选 BF16 / FP16 |
 | 请求负载 | AISBench 合成负载，PC90 · 32 组，输入 131,072，输出 1，128 条请求，并发 32。开启前缀预热，每组 1 条 |
 | 推理部署 | TP4 × PP1，外池块长选自动推算，单步预算 8,192 token，单卡 HBM 工作预算 44 GiB |
-| 外池 DRAM 配置 | standalone，1 个实例，当前容量 200 GiB |
+| 容量规划目标下的外池配置 | 外池 DRAM 总量填 200 GiB，物理节点数填 1，独立部署 standalone，贡献进程数留空 |
 | 容量规划目标 | MemCache 部署估算，单 P 跟随负载，关闭 HBM 跨请求复用，外池命中目标填 88 |
 
 确认右侧「当前负载」显示 **32 组前缀、并发 32、额外预热 32 条**，点击 **计算容量**。修改模型或负载后需要重新点击。只改命中目标会复用已有测点。
 
-![在场景参数中选择 Qwen3.8-Flash-Next，右侧设置 MemCache、单 P、外池命中目标 88%，点击计算容量](docs/images/v1.6.2/01-setup.jpg)
+![单机 TP4 × PP1 时直接在主计算区输入 200 GiB，总量由一个 Provider 提供](docs/images/v1.7.0/01-start.jpg)
 
-### 2. 读懂建议容量和当前配置
+### 2. 看单机需要配置多少
 
-先看左侧的 **建议外池 DRAM 总量**，再看右侧的 **当前 200 GiB**。本例两个档位的模拟命中率都为 89.84%。单实例按建议试配时填 168 GiB，多实例按页面「建议配置」里的每实例容量填写。
+在 `standalone` 模式下，先看「当前 200 GiB」和「建议外池 DRAM 总量」。本例两档的外池命中率都是 **89.84%**。展开 **查看建议档的进程配置**。独立提供内存的进程（Provider）注册 168 GiB，推理进程（Worker）注册 0 GiB。这些数字只计入外池注册量，主机还需为系统和推理框架预留内存。
 
-![32 组预热、并发 32 时，建议总量 168 GiB 和当前 200 GiB 均命中 89.84%，样本首档 165 GiB](docs/images/v1.6.2/02-result.jpg)
+![单机 TP4 × PP1，当前 200 GiB，建议 168 GiB，独立 Provider 注册 168GB，推理 Worker 注册 0GB](docs/images/v1.7.0/06-standalone.jpg)
 
-### 3. 核对更小的一档
+向下滚动到「容量与命中率」。图中首个达标样本为 **165 GiB**。工具按 8 GiB 向上取整，并重新回放了 **168 GiB**，确认命中率没有下降。展开 **逐档明细** 可检查驱逐和写入失败。
 
-向下滚动到「容量与命中率」。展开 **逐档明细** 可以检查驱逐和写入失败。图中是自动抽样结果。要复查临界值，展开「计算高级设置」，选择「区间逐档」，填 164–168 GiB、步长 1 GiB，保留当前容量 200 GiB 再计算。
+![V1.7 单机容量曲线，虚线标出 88% 目标和 89.84% 理论上限，右侧标出 165 GiB 和 168 GiB](docs/images/v1.7.0/05-curve.jpg)
 
-![命中率曲线标出理论上限、目标线、样本最小达标档 165 GiB 和建议试配档 168 GiB](docs/images/v1.6.2/03-curve.jpg)
+网页默认抽样。要核对更小一档，展开「计算高级设置」，选择「区间逐档」，填 164–168 GiB、步长 1 GiB，保留当前容量 200 GiB 再计算。
 
-| 想看什么 | 外池 DRAM 总量 | 模拟命中率 |
+| 对比项 | 外池 DRAM 总量 | 模拟命中率 |
 | --- | ---: | ---: |
 | 当前配置 | 200 GiB | 89.84% |
-| 以 88% 为目标，取整后重新回放的建议档 | **168 GiB** | 89.84% |
+| 取整后重新回放的建议档 | **168 GiB** | 89.84% |
 | 按 1 GiB 逐档扫描，首次达到 88% | 165 GiB | 89.84% |
 | 再小一档 | 164 GiB | 87.74% |
 
-PC90 表示共享前缀占输入的 90%。每条请求可恢复 230 个完整块，最多复用 230 × 512 ÷ 131,072 = 89.84375%。实机反馈为 200 G 时接近 90%。表中数值来自标准顺序的离线回放，更小容量仍待实机验证。网页默认抽样，逐档结果和改变请求顺序后的差异见[数据与复算说明](examples/qwen38-pc90/v1.6.2/README.md)。
+PC90 表示共享前缀占输入的 90%。每条请求可恢复 230 个完整块，最多复用 230 × 512 ÷ 131,072 = **89.84375%**。实机反馈仅覆盖 TP4 × PP1 独立部署，200 G 时命中率接近 90%。更小容量的结果来自[离线回放](examples/qwen38-pc90/v1.7.0/README.md)，仍待实机验证。
 
-### 4. 对比 TP 和 PP
+### 3. 切换到双机，读懂每节点和每进程容量
 
-打开 [TP 与 PP 容量对照页](http://127.0.0.1:61120/reports/pc90-pp/)，选择 **BF16 · 自动块长 → 32 组前缀 → 开启预热**。先看高亮的 TP4 × PP1 行，再点击容量按钮 `164`、`165` 或 `200`，观察六种配置的「当前命中率」。切换到 1 组或关闭预热，可用同样的方法比较。对照页读取仓库里的预计算数据，右上角的「复算」可回到主工具。
+打开 [TP4 × PP2 双机融合部署](http://127.0.0.1:61120/replay/q38-32-bf16/pp2/2/in_process)。在「内存提供方式」中切换 `standalone` 和 `in_process`。**200 GiB 始终是全池容量**，两台机器各分 100 GiB。独立部署时每台 1 个 Provider 贡献 100 GiB。融合部署时每台 4 个 Worker，每个贡献 25 GiB。
 
-![六种并行配置在 200 GiB 时的命中率、推算块长、首个达标档和建议试配量](docs/images/v1.6.2/04-parallel.jpg)
+![双机 TP4 × PP2，当前 200 GiB 分给两台机器，每台 100 GiB，每个 Worker 25 GiB](docs/images/v1.7.0/02-pool.jpg)
+
+选回 `in_process` 后点击 **计算容量**。在结果表中对照「当前」和「建议」，再展开 **查看建议档的进程配置**。本例中每个 Worker 设置 `ock.mmc.local_service.dram.size = 21GB`，每台 4 × 21 = 84 GiB，全池 2 × 84 = **168 GiB**。使用 PP2 前还需核对连接器能否跨阶段发布和恢复 PLE 状态及占位键。
+
+![双机融合部署的当前容量和建议容量，建议每节点 84 GiB、每个 Worker 21 GiB](docs/images/v1.7.0/03-distribution.jpg)
+
+### 4. 对比两组 PC90 和八种部署
+
+打开 [V1.7 部署对照页](http://127.0.0.1:61120/reports/pc90-topology/)，在右上角切换 32 组或 1 组前缀。页面读取仓库中 [16 个组合的回归数据](examples/qwen38-pc90/v1.7.0/topology.csv)。点击一行的「复算」会带入参数，再点击「计算容量」即可重新回放。
+
+![32 组预热时八种部署的前一档、首个达标档、建议总量和节点、进程分配](docs/images/v1.7.0/04-compare.jpg)
+
+- **32 组**　目标 88% 时，标准顺序下八种部署的建议总量均为 **168 GiB**。TP4 × PP2 双机融合部署另测了 32 种请求顺序，168 GiB 命中 88.44%–89.84%，184 GiB 在这些顺序下均为 89.84%。
+- **1 组**　单机 TP4 × PP1 独立部署建议 **5 GiB**。双机 TP4 × PP2 融合部署建议 **8 GiB**，每台 4 GiB、每个 Worker 1 GiB。[查看逐档结果和部署约束](examples/qwen38-pc90/v1.7.0/README.md)
+
+需要比较 TP1、TP2、TP4 时，可打开 [V1.6.2 的 TP 与 PP 单实例对照页](http://127.0.0.1:61120/reports/pc90-pp/)，选择 **BF16 · 自动块长 → 32 组前缀 → 开启预热**。该页保留[历史基线](examples/qwen38-pc90/v1.6.2/README.md)。两个对照页都需要从仓库根目录启动服务。
 
 ## 换成四个贡献实例和固定块长
 
-下例保留同一负载，改用 TP1 × PP1、FP32 递归状态和固定块长 1,792。四个进程内实例各提供 32 GiB，目标为外池命中率 88%，在总容量 190–212 GiB 内逐档扫描。比较两个后端时只改 `--backend`。
+下例保留同一负载，改用 TP1 × PP1、FP32 递归状态和固定块长 1,792。这里手动指定四个贡献进程，模拟另有进程提供内存，每个进程各提供 32 GiB，目标为外池命中率 88%，在总容量 190–212 GiB 内逐档扫描。比较两个后端时只改 `--backend`。
 
 ```powershell
-python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm --hbm-gib 44 --prefix-num 32 --prefix-test --local-service-mode in_process --services 4 --current-gib 32 --backend memcache --external-target-pct 88 --min-gib 190 --max-gib 212 --grid-mode exact
+python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm --hbm-gib 44 --prefix-num 32 --prefix-test --local-service-mode in_process --services 4 --current-total-gib 128 --backend memcache --external-target-pct 88 --min-gib 190 --max-gib 212 --grid-mode exact
 ```
 
 | 后端 | 当前总量 | 达标总量 | 每实例 | 达标档外池命中率 |
@@ -84,11 +99,11 @@ python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm 
 
 ## 用两组 PC90 评估容量
 
-[打开交互对照页](http://127.0.0.1:61120/reports/pc90-pp/) · [离线打开](examples/qwen38-pc90/v1.6.2/compare.html) · [自动块长逐档数据](examples/qwen38-pc90/v1.6.2/bf16-curve.csv) · [固定块长新旧结果](examples/qwen38-pc90/v1.6.2/parallel.csv)
+[V1.7 部署对照页](http://127.0.0.1:61120/reports/pc90-topology/) · [单实例 TP 与 PP 历史对照页](http://127.0.0.1:61120/reports/pc90-pp/) · [历史离线版](examples/qwen38-pc90/v1.6.2/compare.html) · [自动块长逐档数据](examples/qwen38-pc90/v1.6.2/bf16-curve.csv) · [固定块长新旧结果](examples/qwen38-pc90/v1.6.2/parallel.csv)
 
-**对比前缀组数**　分别打开 [1 组预热](http://127.0.0.1:61120/replay/q38-1-bf16) 和 [32 组预热](http://127.0.0.1:61120/replay/q38-32-bf16)。两组都用上面的 TP4 × PP1、BF16 自动块长和 200 GiB 当前容量。1 组的 128 条请求共享同一前缀，32 组时每个前缀只在正式请求中出现 4 次。两组命中上限相同，目标 88% 的建议总量分别为 **5 GiB** 和 **168 GiB**。
+**对比前缀组数**　分别打开 [1 组预热](http://127.0.0.1:61120/replay/q38-1-bf16) 和 [32 组预热](http://127.0.0.1:61120/replay/q38-32-bf16)。两组都用 TP4 × PP1、单机独立部署、BF16 自动块长和 200 GiB 当前总量。1 组的 128 条请求共享同一前缀，32 组时每个前缀只在正式请求中出现 4 次。两组命中上限相同，目标 88% 的建议总量分别为 **5 GiB** 和 **168 GiB**。
 
-**覆盖范围**　在「推理部署」配置 TP 和 PP，默认均为 1。外池贡献实例数独立填写。展开「分片估算」可核对写入者、键字节和 HBM 槽。Flash-Next 每个检查点包含三组 GDN 和一组 PLE，压缩索引随主 KV 写入。
+**覆盖范围**　在「推理部署」配置 TP 和 PP，默认均为 1。贡献进程数由部署方式推算，也可手动覆盖。展开「分片估算」可核对写入者、键字节和 HBM 槽。Flash-Next 每个检查点包含三组 GDN 和一组 PLE，压缩索引随主 KV 写入。
 
 **PP2 兼容性**　PLE 只在第一阶段有张量。MemCache 逐层查键覆盖全部阶段。按支持全局分组的路径，为空阶段独立计入占位键、分配与驱逐。TP4 × PP2 每个检查点按 4 个 PLE 状态键和 4 个占位键计算。部署版本若无法提交或查回占位键，扩容无法修复缺键。[源码、条件与两组结果](docs/review/v1.6.2-pp.md)
 
@@ -100,7 +115,7 @@ python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm 
 | 32 组，MemCache | 205 GiB | 208 GiB | 207 GiB |
 | 32 组，Mooncake | 193 GiB | 197 GiB | 198 GiB |
 
-选择外池后端 MemCache 或 Mooncake Store，在「外池 DRAM 配置」中填写内存提供方式、贡献实例数和当前每实例容量。首屏区分首个达标档和建议试配量。MemCache 全池首档 ≥ 128 GiB 时按 8 GiB 向上取整，再对齐实例注册步长。只有已回放且命中率未下降的合法档才可替换首档。[逐档曲线](examples/qwen38-pc90/v1.6.1/curves.csv) · [396 组部署结果](examples/qwen38-pc90/v1.6.1/deployments.csv)
+选择外池后端 MemCache 或 Mooncake Store，填写外池 DRAM 总量、物理节点数和内存提供方式。贡献进程数默认自动推导，可在高级配置中覆盖。首屏区分首个达标档和建议试配量。MemCache 全池首档 ≥ 128 GiB 时按 8 GiB 向上取整，再对齐实例注册步长。只有已回放且命中率未下降的合法档才可替换首档。[逐档曲线](examples/qwen38-pc90/v1.6.1/curves.csv) · [396 组部署结果](examples/qwen38-pc90/v1.6.1/deployments.csv)
 
 **首页、模型目录和预设默认采用「MemCache 部署估算」与「单 P · 跟随负载」。** 在请求负载中填一次并发数即可。若粘贴 AISBench 命令，命令中的 `--concurrency` 优先。正式请求的并发窗口为请求数和并发数中的较小值。填 32 时最多有 32 条请求在途，含排队中的请求。每轮能推进几条受调度预算和 HBM 工作空间限制。填 1 时也保留单 P 调度和写入时序。
 
@@ -139,7 +154,7 @@ MemCache 部署估算考虑检查点、内存对齐和驱逐水位。开启「HB
 
 切换模型和编辑配置只更新表单。选好目标后点 **计算容量**。修改外池命中目标时，网页复用已有回放，更新推荐、曲线和对应请求明细。清空目标可查看本次最高命中率对应的首个可用档位。抽样扫描只比较已计算的档位。改动负载、HBM 或水位等参数后需要再次点击计算。
 
-下表为 Qwen3.8-Flash-Next 单 P 并发 32 的回放。一个 LocalService，HBM 跨请求复用关闭，步长 1 GiB，驱逐水位 90% / 80%。首档表示本次扫描中首次达到该行最高命中率的容量，未预热的恢复位置会随调度变化。
+下表使用 Qwen3.8-Flash-Next 的固定基线，TP1 × PP1、FP32 递归状态、块长 1,792、单 P 并发 32。一个 LocalService，HBM 跨请求复用关闭，步长 1 GiB，驱逐水位 90% / 80%。首档表示本次扫描中首次达到该行最高命中率的容量，未预热的恢复位置会随调度变化。
 
 | 前缀组数 | 预热 | 当前 128 GiB 命中率 | 扫描最高外池命中率 | 达到该值的首档 |
 |---:|---|---:|---:|---:|
@@ -163,7 +178,7 @@ MemCache 部署估算考虑检查点、内存对齐和驱逐水位。开启「HB
 
 **图表展示静态计算过程。** 假设同组共享 102 个完整块，每条请求在第 56、112、113 块保存状态，整批目标键同时留存。V1.0 不回放请求、命中或水位驱逐。参见[计算示例与水线说明](docs/usage.md#如何读容量图)。
 
-网页默认选 `standalone`，1 个实例。两种模式均按同一池中实际贡献 DRAM 的实例数计算，排除零容量代理。每实例容量乘实例数得到当前合计。多实例回放按共享池均分，静态估算可单独修改最忙实例份额。项目早期设计中的双实例例子可用 `--services 2 --busy-pct 80` 复算，32 组时总量为 256 GiB，每实例 128 GiB。
+网页默认选 `standalone`，每台机器有一个贡献内存的 Provider。`in_process` 默认单 P 的 TP × PP 个 Worker 贡献内存。只统计向同一池实际注册非零 DRAM 的进程。每进程容量相同，单机和双机均校验单节点预算。静态估算可单独修改最忙进程份额。早期双实例例子可用 `--services 2 --busy-pct 80` 复算，32 组时总量为 256 GiB，每实例 128 GiB。
 
 ## 更多命令行示例
 
@@ -190,7 +205,7 @@ python run.py --aisbench "--input 131072 --output_len 1 --datat_num 128 --concur
 
 ## 分阶段设计
 
-当前版本覆盖至 V1.6.2。后续规划见[分阶段设计与决策](docs/roadmap.md)。
+当前版本覆盖至 V1.7.0。后续规划见[分阶段设计与决策](docs/roadmap.md)。
 
 | 阶段 | 可回答的配置问题 |
 | --- | --- |
@@ -202,6 +217,7 @@ python run.py --aisbench "--input 131072 --output_len 1 --datat_num 128 --concur
 | [V1.4 多实例部署](docs/review/v1.5-deployment.md) | standalone 和 in_process 中哪些实例贡献 DRAM，怎样换算实际可部署的容量？ |
 | [V1.5 Mooncake Store](docs/review/v1.5-deployment.md) | 同样的访问顺序和容量下，两种后端的驱逐和命中率有何差别？ |
 | [V1.6 TP 与 PP](docs/review/v1.6-parallel.md) | 多卡时单卡 HBM 如何换算，外池需要读齐几片，容量达标点会变多少？ |
+| [V1.7 拓扑与全池总量](examples/qwen38-pc90/v1.7.0/README.md) | 同一笔全池 DRAM 如何分配到独立服务和推理进程？ |
 | [V1.6.2 PP 占位与自动块长](docs/review/v1.6.2-pp.md) | TP4、BF16 递归状态和 200 GiB 如何对照？PP2 在哪里额外占空间？ |
 | [V1.6.1 Flash-Next 物理键](docs/review/v1.6.1-flash-next.md) | GDN、PLE 和压缩索引如何发布，为什么净量不变而推荐容量变化？ |
 | [V2 分层回放](docs/design/07-storage-backend.md) | 给定两层容量，外池有效命中的 KV 中，多少来自 DRAM、多少来自 SSD？ |
@@ -227,6 +243,14 @@ python run.py --aisbench "--input 131072 --output_len 1 --datat_num 128 --concur
 
 ## 验证
 
-在根目录运行 `python -B -X utf8 -m unittest discover -s tests -t . -q` 验证主项目。多卡回归使用 `python -B tools/check_parallel.py --workers 4 --check`，BF16 自动块长回归使用 `python -B tools/check_flash_next_bf16.py --workers 4 --check`，部署回归使用 `python -B tools/check_pc90_deployment.py --workers 4 --check`。这些命令只读核对[并行和自动块长基线](examples/qwen38-pc90/v1.6.2/)与[多实例基线](examples/qwen38-pc90/v1.6.1/README.md)。[固定源码核对](docs/review/v1.6.2-pp.md#4-选档与复算)另需本机 vLLM、vLLM-Ascend 源码及 NumPy。`python tests/verify_pc90.py` 可另行复算早期三个预设。
+从仓库根目录执行以下命令。两个 `--check` 命令只读核对 [V1.7 部署数据](examples/qwen38-pc90/v1.7.0/README.md)。第一条回归覆盖两组 PC90 的 16 个组合，第二条覆盖 TP4 × PP2 双机融合部署的 32 种请求顺序。
+
+```powershell
+python -B -X utf8 -m unittest discover -s tests -t . -q
+python -B -X utf8 tools/check_topology.py --workers 4 --check
+python -B -X utf8 tools/check_topology.py --workers 4 --order --check
+```
+
+[完整回归命令](AGENTS.md#修改后怎样验证)还覆盖[并行和自动块长基线](examples/qwen38-pc90/v1.6.2/)与[多实例基线](examples/qwen38-pc90/v1.6.1/README.md)。[固定源码核对](docs/review/v1.6.2-pp.md#4-选档与复算)另需本机 vLLM、vLLM-Ascend 源码及 NumPy。`python tests/verify_pc90.py` 可另行复算早期三个预设。
 
 后续开发先读 [AGENTS.md](AGENTS.md)，其中列出了模块入口、计算口径、回归步骤和协作分工。主程序及上述测试均可独立运行。[A5 校准](AGENTS.md#校准推荐容量)由单独的会话负责，主项目保留 Qwen3.8-Flash-Next 的 128K 离线回归。

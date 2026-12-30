@@ -22,8 +22,7 @@ _DEFAULTS = {
     "kv_dtype": "bf16", "conv_dtype": "bf16", "ssm_dtype": "fp32",
 }
 
-# Only prefill publishes keys. The number of DRAM suppliers is independent
-# of the number of inference processes.
+# 只有 P 写入。贡献 DRAM 的进程由独立的外池部署配置推导。
 A5_DEPLOYMENT = {
     **_DEFAULTS,
     "max_model_len": 262144,
@@ -39,7 +38,7 @@ def parse_deployment(raw: dict) -> dict:
     """Resolve a structured deployment. Do not guess missing MTP registrations."""
     if not isinstance(raw, dict):
         raise ValueError("部署配置必须为 JSON 对象")
-    unknown = raw.keys() - _DEFAULTS.keys() - set(_SIZES) - {"local_service_mode"}
+    unknown = raw.keys() - _DEFAULTS.keys() - set(_SIZES) - {"local_service_mode", "nodes"}
     if unknown:
         raise ValueError(f"不支持的部署字段 {', '.join(sorted(map(str, unknown)))}")
     config = {**_DEFAULTS, **raw}
@@ -50,6 +49,8 @@ def parse_deployment(raw: dict) -> dict:
     for key in ("tp", "pp"):
         if type(config[key]) is not int or config[key] < 1:
             raise ValueError(f"{key.upper()} 必须为正整数")
+    if "nodes" in config and (type(config["nodes"]) is not int or config["nodes"] < 1):
+        raise ValueError("物理节点数 nodes 必须为正整数")
     for key in ("pcp", "dcp", "dp"):
         if type(config[key]) is not int or config[key] != 1:
             raise ValueError(f"当前布局只支持 {key}=1")

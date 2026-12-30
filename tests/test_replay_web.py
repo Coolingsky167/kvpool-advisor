@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from kvpool_advisor.planner import plan
 from kvpool_advisor.replay_advisor import DEFAULT_REPLAY
 from kvpool_advisor.replay_cache import ReplayCache
+from kvpool_advisor.topology_report import PAGES, SCENARIOS
 from kvpool_advisor.web import LocalHandler, defaults, example_fields
 
 
@@ -100,6 +101,28 @@ class ReplayWebTests(unittest.TestCase):
                     self.assertIn("script-src 'self'", response.getheader("Content-Security-Policy"))
             finally:
                 client.close()
+
+    def test_topology_report_links_recreate_all_16_form_inputs_without_computing(self):
+        def read(path, status=200):
+            client = HTTPConnection(*self.address, timeout=5)
+            try:
+                client.request("GET", path)
+                response = client.getresponse()
+                self.assertEqual(response.status, status)
+                return response.read().decode("utf8")
+            finally:
+                client.close()
+        with patch("kvpool_advisor.web.plan", side_effect=AssertionError):
+            pages = {g: read(path) for path, g in PAGES.items()}
+            self.assertEqual(len(SCENARIOS), 16)
+            for path, (base, overrides) in SCENARIOS.items():
+                expected = dict(example_fields(base), **overrides)
+                self.assertIn(f'href="{path}"', pages[expected["prefix_num"]])
+                response = read(path)
+                self.assertIn("等待计算", response)
+                self.assertEqual(_Form(response).fields, expected)
+            read("/reports/pc90-topology/topology.csv", 404)
+            read("/replay/q38-32-bf16/pp3/2/standalone", 404)
 
     def test_bookmarked_replay_still_loads_one_scenario(self):
         client = HTTPConnection(*self.address, timeout=8)
@@ -226,7 +249,7 @@ class ReplayWebTests(unittest.TestCase):
         static = self.post(old)
         self.assertIn("静态估算 · 未回放", static)
         self.assertEqual(_Form(static).fields, {**defaults(), "analysis": "static"})
-        fields = {**defaults(), "analysis": "external", "current_gib": "0", "input_len": "30",
+        fields = {**defaults(), "analysis": "external", "current_total_gib": "0", "input_len": "30",
                   "external_target_pct": "50", "data_num": "2"}
         body = self.post(fields)
         self.assertIn("当前档未评估", body)
@@ -302,7 +325,7 @@ class ReplayWebTests(unittest.TestCase):
         self.assertNotIn("扫描内最小达标 DRAM 总量", data["html"])
 
     def test_shared_pool_web_modes_retarget_and_exports(self):
-        fields = dict(example_fields("/replay/q38-32-warm"), services="4", current_gib="32",
+        fields = dict(example_fields("/replay/q38-32-warm"), services="4", current_total_gib="128",
                       min_gib="192", max_gib="208", external_target_pct="88")
         for backend, total, each, parameter in (("memcache", 208, 52, "ock.mmc.local_service.dram.size"),
                                                  ("mooncake", 196, 49, "--global_segment_size")):
@@ -330,6 +353,37 @@ class ReplayWebTests(unittest.TestCase):
                         self.assertIn("建议配置　4 × 50 GiB", retarget["html"])
                         self.assertIn("4 × 49 GiB", retarget["html"])
                         self.assertIn("参考首档为 195 GiB", retarget["html"])
+
+    def test_legacy_tab_converts_per_process_amount_once(self):
+        legacy = dict(example_fields("/replay/q38-32-bf16"), services="4", current_gib="50")
+        del legacy["nodes"], legacy["current_total_gib"]
+        item, = json.loads(self.post(legacy, "/scenario.json"))
+        self.assertEqual(item["capacity"]["current_total_gib"], 200)
+        self.assertNotIn("current_gib", item["capacity"])
+        self.assertEqual(item["capacity"]["services"], 4)
+        self.assertEqual(item["deployment"]["nodes"], 1)
+        self.post(dict(legacy, current_total_gib="200"), "/scenario.json", 400)
+        self.post(dict(legacy, current_gib="NaN"), "/scenario.json", 400)
+
+    def test_auto_count_round_trips_without_pinning_old_mode(self):
+        fields = dict(example_fields("/replay/q38-1-bf16"), nodes="2", pp="2",
+                      data_num="4", min_gib="6", max_gib="8", grid_mode="exact")
+        for mode, processes, per in (("standalone", 2, 100), ("in_process", 8, 25), ("standalone", 2, 100)):
+            fields.update(local_service_mode=mode)
+            saved, = json.loads(self.post(fields, "/scenario.json"))
+            self.assertNotIn("services", saved["capacity"])
+            self.assertEqual(saved["capacity"]["current_total_gib"], 200)
+            result = json.loads(self.post(fields, "/calculate"))
+            self.assertIn("全池、节点与进程", result["html"])
+            report, = json.loads(self.post(fields, "/report.json"))
+            info = report["pool_deployment"]
+            self.assertEqual((info["services"], info["current"]["each_gib"]), (processes, per))
+            self.assertEqual(info["current"]["per_node_gib"], 100)
+            self.assertEqual(info["recommendation"]["total_gib"], 8)
+            self.assertEqual(info["recommendation"]["per_node_gib"], 4)
+            html = self.post(fields, "/report.html")
+            self.assertIn(f'dram.size = {8 // processes}GB', html)
+            self.assertEqual("MMC_LOCAL_SERVICE_DRAM_SIZE=0" in html, mode == "standalone")
 
     def test_mooncake_ratio_inactive_fields_and_cache(self):
         fields = dict(example_fields("/replay/q38-1-warm"), backend="mooncake", low_pct="invalid",
