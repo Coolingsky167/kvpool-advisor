@@ -60,7 +60,7 @@ class AccountingTests(TestCase):
     def test_flash_next_pc90_boundaries_by_accounting_not_hbm_switch(self):
         data = get_profile("qwen3.8-flash-next").scenario()
         data["workload"] = {**PC90_WORKLOAD, "prefix_num": 32}
-        for name, cap, endpoint in (("pool", 256, 896), ("reference", 99, 921)):
+        for name, cap, endpoint in (("pool", 254, 896), ("reference", 99, 921)):
             points = []
             for enabled in (False, True):
                 opts = dict(accounting=name, hbm_enabled=enabled, target_pct=95,

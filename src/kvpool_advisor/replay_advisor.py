@@ -7,6 +7,7 @@ from math import ceil, floor
 
 from .capacity_config import number as parse_number, parse_capacity, public
 from .backends import DEFAULT_BACKEND, MOONCAKE_EVICTION_PCT, get_backend
+from .recommendation import deployment_size, preferred_size
 
 GIB = 1 << 30
 # New UI and command-line runs follow the workload window. Older stored
@@ -165,7 +166,14 @@ def capacity_overview(replay, layout):
             first = next((gib for gib, rate in rates if 100 * rate >= goal), None)
             impossible = upper is not None and goal * ceiling["query_tokens"] > upper * 100
             comparisons.append(dict(goal=goal, gib=first, unreachable=impossible))
-    return dict(verdict=verdict, layout_ok=applicable, at_bound=at_bound,
+    lookup = layout.get("parallel", {}).get("pp_lookup")
+    recommendation = None
+    if (applicable and verdict in ("met", "explore") and focus and
+            opts.get("backend") == "memcache" and not opts.get("target_pct")):
+        recommendation = deployment_size(replay["points"], focus, replay["distribution"],
+                                         empty_stage=bool(lookup), explore=verdict == "explore")
+    return dict(verdict=verdict, layout_ok=applicable, at_bound=at_bound, pp_lookup=lookup,
+                recommendation=recommendation,
                 focus_gib=focus["gib"] if focus is not None else None,
                 focus_each_gib=focus["each_gib"] if focus is not None else None,
                 focus_rate=focus["external_rate"] if focus is not None else None,
@@ -195,13 +203,29 @@ def _candidate_indices(cap, opts, first, last, work):
     limit = min(512, 40_000_000 // max(1, work) - 3)
     if count <= limit:
         return range(first, last + 1)
-    if opts.get("grid_mode") != "auto" or limit < 8:
+    if opts.get("grid_mode") != "auto" or limit < 3:
         raise ValueError(f"扫描规模过大，共 {count:,} 档，当前负载最多 {max(0, limit)} 档。"
                          "请缩小扫描区间、增大步长或缩短负载。")
     # Reserve room for both endpoints, the current configuration and
     # resource ceilings. The grid never depends on the retention target.
-    budget = min(limit, max(12, min(96, 6_000_000 // max(1, work))))
+    # Heavy sharded replays may only allow 15–18 samples. Leave capacity
+    # for a second pass near the best observed region and a rounded point.
+    coarse = min(12, max(8, limit * 2 // 3))
+    budget = min(limit, max(coarse, min(96, 6_000_000 // max(1, work))))
     n = cap["services"]
+    if budget < 8:
+        # Long prompts with many physical groups can afford just a few
+        # samples. Keep the endpoints and prefer deployable registrations.
+        # The current setting is measured independently by scan().
+        selected = {first, last}
+        lo, hi = (first + n - 1) // n, last // n
+        for start, end, unit in ((lo, hi, n), (first, last, 1)):
+            start += int(start * unit in selected)
+            end -= int(end * unit in selected)
+            count = min(budget - len(selected), end - start + 1)
+            for i in range(1, count + 1):
+                selected.add(unit * (start - 1 + i * (end - start + 2) // (count + 1)))
+        return sorted(selected)
     if n > 1:
         # Keep the current point, the logical endpoints and both ends of
         # the deployable grid. Fill the budget with evenly spaced legal
@@ -239,8 +263,59 @@ def validate_range(capacity, opts, work):
         _candidate_indices(cap, opts, first, last, work)
 
 
+def _refine_samples(measured, at_index, first, n, work, *, reserve=0):
+    """Spend a small, fixed budget near the first measured maximum.
+
+    The samples depend on physical counters and registration constraints,
+    never the user-selected target. Do not extrapolate across untested gaps.
+    """
+    remaining = min(15, min(512, 40_000_000 // max(1, work) - 3) - len(measured) - reserve)
+    first_legal = (first + n - 1) // n * n
+    while remaining > 0:
+        best = None
+        rate = Fraction()
+        for index in sorted(measured):
+            point = measured[index]
+            denom = point["tokens"] - point["hbm_tokens"]
+            if point["feasible"] and denom and point["external_tokens"] > rate * denom:
+                rate = Fraction(point["external_tokens"], denom)
+                best = index
+        if best is None:
+            break
+        left = max((i for i in measured if i % n == 0 and i < best), default=first_legal - n)
+        gap = (best - left) // n - 1
+        if gap <= 0:
+            break
+        count = min(gap, remaining, 5, max(2, remaining // 2))
+        for k in range(1, count + 1):
+            i = left + n * (k * (gap + 1) // (count + 1))
+            measured[i] = at_index(i)
+        remaining -= count
+
+
+def _sample_rounded(measured, at_index, last, step, n, work, empty_stage):
+    """Pre-measure rounded sizes for the observed rate frontier, independently of the goal."""
+    remaining = min(5, min(512, 40_000_000 // max(1, work) - 3) - len(measured))
+    if remaining <= 0:
+        return
+    peak = Fraction()
+    candidates = []
+    for i in sorted(measured):
+        point = measured[i]
+        denom = point["tokens"] - point["hbm_tokens"]
+        if not point["feasible"] or not denom or point["external_tokens"] <= peak * denom:
+            continue
+        peak = Fraction(point["external_tokens"], denom)
+        wanted, _, _ = preferred_size(i * step, n * step, empty_stage)
+        j = int(wanted / step)
+        if j <= last and j not in measured:
+            candidates.append(j)
+    for i in list(dict.fromkeys(reversed(candidates)))[:remaining]:
+        measured[i] = at_index(i)
+
+
 def scan(evaluate, capacity: dict, opts: dict, *, work_per_run: int,
-         largest_key_bytes: int = 0) -> dict:
+         largest_key_bytes: int = 0, refine=False, empty_stage=False) -> dict:
     """evaluate(capacity_bytes | None, occupied_bytes, detail) returns (metrics, rows)."""
     cap, occupied, first, last = _bounds(capacity, opts)
     n, step = cap["services"], cap["step_gib"]
@@ -270,11 +345,21 @@ def scan(evaluate, capacity: dict, opts: dict, *, work_per_run: int,
         point["reference_meets"] = _assess(point, ref, opts, aligned and within_budget and key_fits)
         return point, rows
 
+    measured = {i: at(i * step)[0] for i in grid}
+    if sampled:
+        round_sizes = opts.get("backend") == "memcache" and (empty_stage or last * step >= 128)
+        def at_index(i):
+            return at(i * step)[0]
+        if refine:
+            _refine_samples(measured, at_index, first, n, work_per_run, reserve=int(round_sizes))
+        if round_sizes:
+            _sample_rounded(measured, at_index, last, step, n, work_per_run, empty_stage)
+        sampled = len(measured) < last - first + 1
     points = []
     previous = selected = current = reference_first = None
-    for i in grid:
+    for i in sorted(measured):
         amount = i * step
-        point, _ = at(amount)
+        point = measured[i]
         if previous is not None:
             point["delta_tokens"] = point["external_tokens"] - previous
         previous = point["external_tokens"]
@@ -345,7 +430,7 @@ def scan(evaluate, capacity: dict, opts: dict, *, work_per_run: int,
     else:
         reason = "扫描范围内没有同时满足目标和资源约束的档位。"
     if sampled:
-        reason = (f'从 {last - first + 1:,} 档中抽样实算 {len(grid)} 档。'
+        reason = (f'从 {last - first + 1:,} 档中抽样实算 {len(points)} 档。'
                   + ("本档为样本中最小达标值，未测档位仍可能达标。" if selected is not None
                      else "只判断已测样本。" + reason.replace("扫描范围内", "样本中")))
         warnings.insert(0, "抽样未覆盖所有容量，命中率可能不单调。可在计算高级设置中指定区间逐档复算。")

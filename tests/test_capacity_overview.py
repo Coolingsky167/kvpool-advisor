@@ -16,7 +16,7 @@ def example(groups, low, high, **changes):
 
 class OverviewTests(TestCase):
     def test_impossible_goal_shows_first_capacity_at_bound_without_selecting_it(self):
-        item, cache = example(32, 192, 205), ReplayCache()
+        item, cache = example(32, 180, 205), ReplayCache()
         report = plan(item, replay_cache=cache)
         replay = report["replay"]
         summary = replay["capacity_overview"]
@@ -24,7 +24,7 @@ class OverviewTests(TestCase):
         self.assertEqual((summary["verdict"], summary["focus_gib"]), ("unreachable", 205))
         self.assertIsNone(replay["selected_gib"])
         self.assertEqual(replay["trace_gib"], 128)
-        self.assertEqual([x["gib"] for x in summary["comparisons"]], [194, 200, 205, None])
+        self.assertEqual([x["gib"] for x in summary["comparisons"]], [194, 198, 205, None])
         html = replay_panels(report, "Flash", interactive=True)
         primary = html.split("<details", 1)[0]
         for text in ("外池命中目标 90% 不可达", "达到上限的首档", "205", "88.87%", "当前 128 GiB",
@@ -38,12 +38,12 @@ class OverviewTests(TestCase):
         item["replay"]["external_target_pct"] = 85
         report = plan(item, replay_cache=cache, cache_only=True)
         replay = report["replay"]
-        self.assertEqual((replay["selected_gib"], replay["sustained_gib"]), (200, 200))
-        self.assertEqual(replay["capacity_overview"]["focus_gib"], 200)
-        item["replay"]["external_target_pct"] = 81.82
+        self.assertEqual((replay["selected_gib"], replay["sustained_gib"]), (198, 198))
+        self.assertEqual(replay["capacity_overview"]["focus_gib"], 198)
+        item["replay"]["external_target_pct"] = 35
         report = plan(item, replay_cache=cache, cache_only=True)
-        self.assertEqual(report["replay"]["capacity_overview"]["focus_gib"], 194)
-        self.assertIn("从 197 GiB", replay_panels(report, "Flash").split("<details", 1)[0])
+        self.assertEqual(report["replay"]["capacity_overview"]["focus_gib"], 180)
+        self.assertIn("从 182 GiB", replay_panels(report, "Flash").split("<details", 1)[0])
 
     def test_empty_goal_gives_plateau_and_exact_first_88_percent(self):
         report = plan(example(1, 5, 7, external_target_pct=""))
@@ -68,5 +68,5 @@ class OverviewTests(TestCase):
         html = replay_panels(report, "Flash", interactive=True)
         self.assertIn("暂不推荐", html)
         self.assertIn("86.82%", html)
-        self.assertIn("1,536", html)
+        self.assertIn("1,664", html)
         self.assertNotIn("是达到理论最高命中率的首个可用档位", html)

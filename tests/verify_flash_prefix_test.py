@@ -43,7 +43,7 @@ def check_case(groups, warm, expected_count):
     assert c["hit_tokens"] == expected and c["rate"] == expected / denominator
     assert c["warmup_requests"] == (groups if warm else 0)
     first = next(p["gib"] for p in r["points"] if p["feasible"] and p["external_tokens"] == expected)
-    assert first == (6 if groups == 1 else 204 if warm else 206)
+    assert first == (6 if groups == 1 else 203 if warm else 204)
     assert c["first_match_gib"] == first
     assert r["points"][first-2]["external_tokens"] < expected
     assert ref["peak_bytes"] == report["allocation"]["allocated_bytes"]
@@ -52,7 +52,7 @@ def check_case(groups, warm, expected_count):
     assert r["current"]["external_tokens"] == (expected if groups == 1 else 0)
     if warm:
         assert ref["warmup"]["tokens"] == groups * 117964
-        assert ref["warmup"]["writes"] == groups * (65 + 17)
+        assert ref["warmup"]["writes"] == groups * (65 + 17 * 4)
     for i, point in enumerate(r["points"], 1):
         assert point["gib"] == i
         assert point["hbm_tokens"] == 0
@@ -90,7 +90,8 @@ def main():
                              external_rate=p["external_rate"], ceiling_rate=r["ceiling"]["rate"],
                              reads=p["reads"], writes=p["writes"], evictions=p["evictions"],
                              failures=p["failures"], feasible=p["feasible"]))
-    dest = ROOT / "examples" / "qwen38-pc90"
+    dest = ROOT / "outputs" / "v1.6.1" / "diagnostics"
+    dest.mkdir(parents=True, exist_ok=True)
     html = page(reports)
     assert "收益保留" not in html and html.count("理论最高命中率怎么算") == 4
     (dest / "prefix-test.html").write_text(html, encoding="utf8")

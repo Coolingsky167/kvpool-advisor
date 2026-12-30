@@ -7,12 +7,28 @@ def aligned_bytes(size: int, alignment_bytes: int) -> int:
     return ((size + alignment_bytes - 1) // alignment_bytes) * alignment_bytes
 
 
-def allocate(objects: list[dict], alignment_bytes: int = 4096) -> dict:
+def _expand(objects, parallel):
+    """Group same-size physical shards in a histogram for the static planner."""
+    for obj, group in zip(objects, parallel["groups"], strict=True):
+        if obj["kind"] != group["kind"]:
+            raise ValueError("发布对象与分片组不匹配")
+        counts = {}
+        for piece in group["pieces"]:
+            key = piece["key_bytes"], piece.get("placeholder", False)
+            counts[key] = counts.get(key, 0) + piece["writers"]
+        for (size, placeholder), count in counts.items():
+            yield dict(obj, count=obj["count"] * count, key_bytes=size, shards=count,
+                       **({"placeholder": True} if placeholder else {}))
+
+
+def allocate(objects: list[dict], alignment_bytes: int = 4096, *, layout=None) -> dict:
     """Align each new key independently. Existing occupancy is accounted for by 08."""
     if type(alignment_bytes) is not int or alignment_bytes <= 0:
         raise ValueError("每键分配粒度 alignment_bytes 必须为正整数字节")
     if not isinstance(objects, list):
         raise ValueError("objects 必须是已去重的分组清单")
+    if layout and "parallel" in layout:
+        objects = list(_expand(objects, layout["parallel"]))
 
     rows = []
     largest = 0

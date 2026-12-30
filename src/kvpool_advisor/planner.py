@@ -60,7 +60,7 @@ def _reverse(raw, layout, policy, alignment, capacity, placements):
     def fits(n, pct):
         load = parse_workload({**raw, "data_num": n})
         demand = plan_objects(layout, load, policy)
-        allocation = allocate(demand["objects"], alignment)
+        allocation = allocate(demand["objects"], alignment, layout=layout)
         check = recommend(allocation, {**capacity, "busy_pct": pct})
         return check["fits_current"]
 
@@ -116,6 +116,9 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
         return report
 
     deployment = parse_deployment(scenario.get("deployment"))
+    parallel = deployment["tp"] > 1 or deployment["pp"] > 1
+    if parallel and imported:
+        raise ValueError("导入布局缺少逐层分片信息，不能再按 TP / PP 拆分")
     dataset = None
     if "dataset_trace" in scenario:
         from .dataset_planner import resolve_dataset
@@ -141,6 +144,8 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
             from .backends import get_backend
             report["assumptions"].append(get_backend(replay_opts["backend"]).assumption)
         if replay_opts["accounting"] == "reference":
+            if parallel:
+                raise ValueError("参考口径不支持 TP / PP，请使用池化口径")
             from .single_planner import plan_single
 
             result = plan_single(scenario, deployment, capacity, replay_opts, dataset=dataset,
@@ -192,6 +197,11 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
     else:
         model = parse_model(scenario.get("model"))
         layout = build_layout(model, deployment)
+    # A single rank can still have distinct physical state groups and keys.
+    if parallel or layout.get("state_layer_ids"):
+        from .backends import project_pool_layout
+        parallel_notes = project_pool_layout(layout, model, deployment, scenario)
+        report["assumptions"].extend(parallel_notes)
     opts = scenario.get("policy", {})
     _fields(opts, {"mode", "max_states"}, "保存策略")
     policy = {"mode": "fixed", "max_states": 3, **opts,
@@ -212,7 +222,7 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
             check_catalog_rows(scenario, deployment, layout, trace, replaying)
     else:
         selected = plan_objects(layout, load, {**policy, "allow_no_branch": True})
-    allocation = allocate(selected["objects"], alignment)
+    allocation = allocate(selected["objects"], alignment, layout=layout)
     placements = _placement_cases(allocation, capacity)
     report.update(
         model=model, deployment=deployment, layout=layout, workload=load,
@@ -244,6 +254,8 @@ def plan(scenario: dict, *, replay_cache=None, cache_only=False) -> dict:
         )
         if catalog:
             report["replay"]["warnings"].extend(notes)
+        if "parallel" in layout:
+            report["replay"]["warnings"].extend(parallel_notes)
         if dataset is not None and dataset["context_warning"]:
             report["replay"]["warnings"].append(dataset["context_warning"])
         from .replay_advisor import capacity_overview
@@ -264,7 +276,7 @@ def _synthetic_sensitivity(report, raw, layout, load, policy, selected, alignmen
         except ValueError as exc:
             sensitivity[mode] = {"unavailable": str(exc)}
             continue
-        alloc = allocate(demand["objects"], alignment)
+        alloc = allocate(demand["objects"], alignment, layout=layout)
         variants = _placement_cases(alloc, capacity)
         sensitivity[mode] = {
             "checkpoints": demand["checkpoints"], "allocated_bytes": alloc["allocated_bytes"],
@@ -277,4 +289,4 @@ def _synthetic_sensitivity(report, raw, layout, load, policy, selected, alignmen
     report["sensitivity"] = sensitivity
     # Include the independent short requests in the unshared upper bound.
     stress = [{**bucket, "count": selected["no_sharing_full_keys"]} for bucket in selected["objects"]]
-    report["unshared_dense_bytes"] = allocate(stress, alignment)["allocated_bytes"]
+    report["unshared_dense_bytes"] = allocate(stress, alignment, layout=layout)["allocated_bytes"]

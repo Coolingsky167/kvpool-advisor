@@ -147,6 +147,13 @@ class ReplayPool(ABC):
     def pending_count(self) -> int:
         return len(self._pending)
 
+    @staticmethod
+    def logical_key(key):
+        return key
+
+    def pending_bytes(self, keys) -> int:
+        return sum(self._pending[key] for key in keys)
+
     def publish(self) -> None:
         for key in tuple(self._pending):
             self.commit(key)

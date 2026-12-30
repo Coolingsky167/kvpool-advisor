@@ -81,10 +81,11 @@ class BackendTests(TestCase):
         replay = plan(scenario(185))["replay"]
         first = replay["schedule"]["eviction_events"][0]
         self.assertEqual((first["phase"], first["step"], first["trigger_pct"]), ("R", 68, 90))
-        self.assertEqual((first["keys"], first["target"], first["evicted"]), (2974, 330, 330))
-        self.assertEqual(first["freed_bytes"], 20_675_727_360)
-        request = replay["trace"][38]
-        self.assertEqual((request["group"], request["lost_step"], request["probe_step"]), (7, 68, 107))
+        # 2,348 Full keys and 626 checkpoints with four independent state keys each.
+        self.assertEqual((first["keys"], first["target"], first["evicted"]), (2348 + 626 * 4, 539, 539))
+        self.assertEqual(first["freed_bytes"], 19_976_749_056)
+        request = replay["trace"][35]
+        self.assertEqual((request["group"], request["lost_step"], request["probe_step"]), (4, 68, 69))
         self.assertEqual(request["external_tokens"], 0)
 
     def test_recorded_short_checkpoint_and_replacement_coexist_in_serial_mode(self):

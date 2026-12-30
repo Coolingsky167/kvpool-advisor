@@ -62,6 +62,7 @@ class _Engine:
         self.probe_work = 0
         self.owner = {}
         self.lost = {}
+        self.repairs = set()
         self.timeline = {"steps": [], "warmup_rows": [], "truncated": False,
                          "eviction_events": [], "eviction_event_count": 0}
         self.batch_owner = None
@@ -113,6 +114,9 @@ class _Engine:
         state.candidates = ()
         if self.detail:
             phase, step = (None, None)
+            gap = policy.partial_gap(req, pool, remote)
+            if gap:
+                state.row["partial_shards"] = gap
             if not end and req.keys and pool.reason(req.keys[0]) == "evicted":
                 phase, step = self.lost.get(req.keys[0], (None, None))
             state.row.update(
@@ -155,8 +159,11 @@ class _Engine:
         self.last_writer = state
         for key in fresh:
             self.owner[key] = state.req.group
+            logical = self.pool.logical_key(key)
+            if logical in self.lost:
+                self.repairs.add(logical)
         state.row["writes"] += len(fresh)
-        state.row["write_bytes"] += size * len(fresh)
+        state.row["write_bytes"] += self.pool.pending_bytes(fresh)
 
     def _execute(self, state):
         req, policy, hbm = state.req, self.policy, self.hbm
@@ -204,13 +211,20 @@ class _Engine:
                 group = self.owner.pop(key, None)
                 if group is not None:
                     groups.add(group)
-                if isinstance(key, int):
-                    self.lost[key] = (phase, step)
+                logical = self.pool.logical_key(key)
+                if isinstance(logical, int):
+                    # The first lost shard breaks the block. Later losses
+                    # must not move that timestamp until a complete repair.
+                    self.lost.setdefault(logical, (phase, step))
         return len(victims)
 
     def _settle(self, phase, step, *, finish=False):
         """Publish before the next lookup. Keep reads leased during scheduled work."""
         self.pool.publish()
+        for key in self.repairs:
+            if key in self.pool:
+                self.lost.pop(key, None)
+        self.repairs.clear()
         groups = set()
         count = self._advance(phase, step, groups)
         self.batch_owner = None

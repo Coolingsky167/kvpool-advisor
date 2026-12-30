@@ -66,14 +66,14 @@ CATALOG = {
         "Qwen3.6-35B-A3B", A5_MODEL,
         {"W8A8 MXFP8": A5_MODEL["name"], "BF16": "Qwen/Qwen3.6-35B-A3B"},
         A5_DEPLOYMENT, PC90_WORKLOAD,
-        "混合注意力 · TP 1 · MTP 3 步",
+        "混合注意力 · MTP 3 步",
     ),
     "qwen3-8b": Preset(
         "Qwen3-8B", QWEN3_8B_MODEL,
         {"BF16": QWEN3_8B_MODEL["name"], "FP8": "Qwen/Qwen3-8B-FP8"},
         {"block_alignment": 128, "max_batched_tokens": 8192, "max_model_len": 32768},
         {**PC90_WORKLOAD, "input_len": 28672, "data_num": 32, "repeat_rate": 0},
-        "全注意力 · GQA · TP 1 · 无 MTP",
+        "全注意力 · GQA · 无 MTP",
     ),
 }
 

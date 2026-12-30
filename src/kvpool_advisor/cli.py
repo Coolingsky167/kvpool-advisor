@@ -8,7 +8,10 @@ from pathlib import Path
 from . import __version__
 from .backends import get_backend
 from .deployment import LOCAL_SERVICE_MODES
+from .parallel_view import parallel_text, pp_lookup_note
+from .decision_view import sizing_note
 from .catalog import DIRECTORY, get_profile
+from .catalog_layout import infer_qsa_block
 from .ceiling import pct
 from .planner import MODES, a5_scenario, plan
 from .presets import new_catalog_scenario
@@ -29,6 +32,8 @@ def _arguments():
         prog="kvpool", description="KV Pool · 整批完整保留和 MemCache / Mooncake 部署估算。默认分别计算 A5 的两组 PC90。")
     parser.add_argument("action", choices=["plan", "replay", "web", "template", "models"], default="plan", nargs="?")
     parser.add_argument("--model", help="模型目录 ID，运行 models 查看。可与 --aisbench 或 --prefix-num 组合")
+    parser.add_argument("--tp", "--tensor-parallel-size", type=int, help="张量并行度，影响每卡头数和分片")
+    parser.add_argument("--pp", "--pipeline-parallel-size", type=int, help="流水线并行度，按默认层分配估算")
     parser.add_argument("--version", action="version", version=__version__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--config", type=Path, help="一个 JSON 场景或场景数组")
@@ -44,6 +49,10 @@ def _arguments():
     parser.add_argument("--dataset-mode", choices=("chat", "raw"), help="question 使用 R1 聊天模板或原始正文")
     parser.add_argument("--dataset-block-size", type=int, help="导入文件的块长，默认 512")
     parser.add_argument("--kv-dtype", help="模型目录的 KV 精度，如 fp8_int8 或 bf16_fp16")
+    parser.add_argument("--mamba-ssm-cache-dtype", choices=("auto", "bfloat16", "float16", "float32"),
+                        help="目录模型的递归状态精度，auto 采用模型目录值")
+    parser.add_argument("--block-size", help="合成负载的实际块长。Flash-Next 普通 KV 设置 SSM 精度后默认 auto，按 TP 和状态精度推算")
+    parser.add_argument("--max-num-batched-tokens", type=int, help="覆盖目录模型的单步调度预算")
     parser.add_argument("--mode", choices=MODES, help="覆盖混合模型的状态或滑窗保存策略")
     parser.add_argument("--local-service-mode", choices=LOCAL_SERVICE_MODES, help="独立提供或进程内提供 DRAM")
     parser.add_argument("--services", type=int, help="同一共享池中实际贡献 DRAM 的等容量实例数，默认 1")
@@ -111,18 +120,41 @@ def _scenarios(args):
     use_dataset = args.dataset is not None or args.dataset_trace is not None
     if args.kv_dtype and not (args.model or use_dataset):
         raise ValueError("--kv-dtype 需要指定目录模型或真实数据集")
+    if (args.mamba_ssm_cache_dtype is not None or args.max_num_batched_tokens is not None
+            or args.block_size is not None) and not (args.model or use_dataset):
+        raise ValueError("引擎参数需要通过 --model 指定目录模型")
+    if args.block_size is not None and use_dataset:
+        raise ValueError("真实数据集使用轨迹的块长，导入请用 --dataset-block-size")
     if args.hbm_enabled is False and args.local_states:
         raise ValueError("已关闭 HBM 跨请求复用，请移除 --local-states")
     if args.model is not None or use_dataset:
         if args.config:
             raise ValueError("模型 ID 和已有 JSON 配置不能同时传入")
         profile = get_profile(args.model or "deepseek-r1")
-        item = new_catalog_scenario(profile) if args.action == "replay" and not use_dataset else profile.scenario()
+        item = profile.scenario() if use_dataset else new_catalog_scenario(profile)
         item["workload"] = dict(PC90_WORKLOAD)
         if args.kv_dtype:
             item["catalog"]["kv"] = args.kv_dtype
+        if args.mamba_ssm_cache_dtype is not None:
+            if "recurrent" not in item["catalog"]:
+                raise ValueError("当前模型不支持设置递归状态精度")
+            if args.mamba_ssm_cache_dtype != "auto":
+                item["catalog"]["recurrent"] = ("fp32" if args.mamba_ssm_cache_dtype == "float32"
+                                                else "bf16_fp16")
         if use_dataset:
             _dataset_scenario(item, args)
+        elif args.block_size == "auto" or (
+                args.block_size is None and args.mamba_ssm_cache_dtype is not None
+                and profile.id == "qwen3.8-flash-next" and item["catalog"]["kv"] == "bf16_fp16"):
+            item["deployment"]["block_alignment"] = infer_qsa_block(
+                profile, item["catalog"], args.tp if args.tp is not None else 1)
+        elif args.block_size is not None:
+            try:
+                item["deployment"]["block_alignment"] = int(args.block_size)
+            except ValueError:
+                raise ValueError("--block-size 需要整数或 auto") from None
+        if args.max_num_batched_tokens is not None:
+            item["deployment"]["max_batched_tokens"] = args.max_num_batched_tokens
         if args.aisbench is not None:
             item["workload"] = parse_aisbench(args.aisbench)
         if args.prefix_num is not None:
@@ -175,10 +207,12 @@ def _scenarios(args):
             if changes.get("backend") == "memcache":
                 row["replay"].pop("mooncake_eviction_pct", None)
             row["replay"].update(changes)
-        if args.local_service_mode is not None:
-            if "objects" in row or not isinstance(row.get("deployment"), dict):
-                raise ValueError("部署模式需要完整的模型与部署配置")
-            row["deployment"]["local_service_mode"] = args.local_service_mode
+        for key in ("local_service_mode", "tp", "pp"):
+            value = getattr(args, key)
+            if value is not None:
+                if "objects" in row or not isinstance(row.get("deployment"), dict):
+                    raise ValueError("部署模式需要完整的模型与部署配置")
+                row["deployment"][key] = value
         for name in _CAPACITY_ARGS:
             value = getattr(args, name)
             if value is not None:
@@ -244,18 +278,30 @@ def _replay_text(title, report):
         ]
     else:
         lines = _tier_lines(title, load, r, opts, points, ref)
+        lines.extend(parallel_text(report))
         dist, config = r["distribution"], report["pool_deployment"]
         summary = r["capacity_overview"]
         lines.append(f'{config["mode"]} · {config["owner"]}，当前 {dist["services"]} × '
                      f'{report["capacity"]["current_gib"]} GiB = {dist["current_total_gib"]} GiB。')
         if opts["backend"] == "mooncake":
             lines.append("Mooncake Store 读租约按调度轮次近似，未模拟真实时延。")
+        if summary.get("pp_lookup"):
+            lines.append(pp_lookup_note(summary["pp_lookup"]))
         if summary["layout_ok"] and summary["verdict"] in ("met", "explore") and summary["focus_gib"] is not None:
             label = "达标配置" if selected is not None else "最高命中档"
-            lines.append(f'{label} {dist["services"]} × {summary["focus_each_gib"]} GiB = {summary["focus_gib"]} GiB，'
-                         f'外池命中 {pct(summary["focus_rate"])}。每实例配置项 {config["parameter"]}。')
-            if dist["extra_total_gib"] is not None:
-                lines.append(f'全池需增加 {dist["extra_total_gib"]} GiB，每实例增加 {dist["extra_each_gib"]} GiB。')
+            rec = summary.get("recommendation")
+            if note := sizing_note(rec, r["sampled"], selected is None):
+                lines.append(note)
+            if rec and rec["gib"] != rec["first_gib"]:
+                label = "建议配置" if selected is not None else "建议试配"
+            amount = rec["gib"] if rec else summary["focus_gib"]
+            each = rec["each_gib"] if rec else summary["focus_each_gib"]
+            rate = rec["external_rate"] if rec else summary["focus_rate"]
+            extra = rec or dist
+            lines.append(f'{label} {dist["services"]} × {each} GiB = {amount} GiB，'
+                         f'外池命中 {pct(rate)}。每实例配置项 {config["parameter"]}。')
+            if extra["extra_total_gib"] is not None:
+                lines.append(f'全池需增加 {extra["extra_total_gib"]} GiB，每实例增加 {extra["extra_each_gib"]} GiB。')
         points = [p for p in points if p["aligned"]]
     lines.extend(f'{step["title"]}　{step["text"]}' for step in r["ceiling"]["steps"])
     if "schedule" in r:
@@ -270,6 +316,8 @@ def _replay_text(title, report):
     if opts["external_target_pct"] is not None:
         lines.append(f'外池命中率目标 ≥ {opts["external_target_pct"]}%')
     label = "样本内最小达标" if r.get("sampled") else "最小达标"
+    if r.get("capacity_overview", {}).get("pp_lookup"):
+        label = "模拟" + label
     lines.append((f"{label}外池 DRAM 总容量 {selected} GiB。" if selected is not None else "") + r["reason"])
 
     def describe(key, point):
@@ -321,7 +369,7 @@ def _text(report):
         return _replay_text(report["model"]["name"], report)
     a = report["allocation"]
     title = "已去重对象清单"
-    detail = []
+    detail = parallel_text(report)
     if report["source"] != "histogram":
         w, d, layout = report["workload"], report["demand"], report["layout"]
         name = w.get("trace_label") or f'prefix_num={w["prefix_num"]}'
@@ -338,12 +386,12 @@ def _text(report):
             detail += [
                 f'输入 {w["input_len"]:,} × {w["data_num"]} 条，并发 {w["concurrency"]}，共享 {w["shared_tokens"]:,} token',
                 f'块长 {layout["block_size"]}，公开整块 {d["full_blocks"]}，组内公共块 {d["shared_blocks"]}',
-                f'{"前缀块" if report["source"] == "catalog" else "Full Attention"} {d["full_keys"]:,} 个键',
+                f'{"前缀块" if report["source"] == "catalog" else "Full Attention"} {d["full_keys"]:,} 个{"逻辑块" if "parallel" in layout else "键"}',
             ]
         if state_groups:
             detail.append(
                 f'{"检查点" if report["source"] == "catalog" else "线性注意力（GDN）"}{d["checkpoints"]:,} 份完整状态，'
-                f'每份包含同一检查点的 {state_groups} 个状态组，每组 1 个键'
+                f'每份包含同一检查点的 {state_groups} 个状态组' + ('' if "parallel" in layout else '，每组 1 个键')
             )
     if report["source"] == "catalog":
         m = report["model"]
@@ -374,9 +422,10 @@ def main(argv=None):
             if args.model is not None:
                 raise ValueError("web 模式请在页面选择模型")
             if any(getattr(args, k) is not None for k in (
-                "config", "aisbench", "prefix_num", "prefix_test", "mode", "local_service_mode", *_CAPACITY_ARGS,
+                "config", "aisbench", "prefix_num", "prefix_test", "mode", "local_service_mode", "tp", "pp", *_CAPACITY_ARGS,
                 "format", "output", "dataset", "dataset_trace", "dataset_mode",
-                "dataset_block_size", "kv_dtype", *_REPLAY_ARGS, *_RETIRED
+                "dataset_block_size", "kv_dtype", "block_size", "mamba_ssm_cache_dtype",
+                "max_num_batched_tokens", *_REPLAY_ARGS, *_RETIRED
             )):
                 raise ValueError("web 模式仅接受 --port 和 --open")
             from .web import serve
@@ -405,7 +454,7 @@ def main(argv=None):
             from .view import page
             text = page(reports)
         else:
-            text = f"KV Pool  /  V{__version__.rsplit('.', 1)[0]}  /  纯 DRAM · 各场景独立冷起\n\n" + "\n\n".join(map(_text, reports))
+            text = f"KV Pool  /  V{__version__}  /  纯 DRAM · 各场景独立冷起\n\n" + "\n\n".join(map(_text, reports))
             if any("schedule" in report.get("replay", {}) for report in reports):
                 text += "\n\n单 P 采用离散调度轮次和延后驱逐，未模拟真实耗时、抢占或多 P 路由。"
             elif any("replay" in report for report in reports):

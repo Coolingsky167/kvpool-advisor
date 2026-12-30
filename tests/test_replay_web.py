@@ -85,14 +85,30 @@ class ReplayWebTests(unittest.TestCase):
         finally:
             client.close()
 
-    def test_example_links_load_one_replay_scenario(self):
+    def test_offline_pp_comparison_is_read_only_and_only_serves_named_assets(self):
+        for suffix, status, text in (("", 200, "相同容量下的命中率"), ("compare.js", 200, "PC90"),
+                                     ("measurements.js", 200, "32-1-2-4"), ("bf16.js", 200, "32-1-1-4"),
+                                     ("parallel.csv", 404, ""), ("bf16-curve.csv", 404, ""),
+                                     ("../README.md", 404, "")):
+            client = HTTPConnection(*self.address, timeout=5)
+            try:
+                client.request("GET", "/reports/pc90-pp/" + suffix)
+                response = client.getresponse()
+                self.assertEqual(response.status, status)
+                self.assertIn(text, response.read().decode("utf-8"))
+                if status == 200:
+                    self.assertIn("script-src 'self'", response.getheader("Content-Security-Policy"))
+            finally:
+                client.close()
+
+    def test_bookmarked_replay_still_loads_one_scenario(self):
         client = HTTPConnection(*self.address, timeout=8)
         try:
             client.request("GET", "/replay/8b")
             response = client.getresponse()
             body = response.read().decode("utf-8")
             self.assertEqual(response.status, 200)
-            self.assertIn('href="/replay/a5-32"', body)
+            self.assertNotIn('href="/replay/', body)
             self.assertNotIn("最小达标 19 GiB", body)
             self.assertIn("等待计算", body)
             draft = _Form(body).fields
@@ -228,7 +244,13 @@ class ReplayWebTests(unittest.TestCase):
                     client.request("GET", path)
                     res = client.getresponse()
                     self.assertEqual(res.status, 200)
-                    self.assertIn("等待计算", res.read().decode("utf-8"))
+                    body = res.read().decode("utf-8")
+                    self.assertIn("等待计算", body)
+                    self.assertNotIn("载入示例", body)
+                    self.assertNotIn('class="rp-examples"', body)
+                    self.assertIn('href="/">重置</a>', body)
+                    self.assertIn("模型与精度", body)
+                    self.assertEqual(set(_Form(body).shortcuts), {"1", "32"})
                 finally:
                     client.close()
             for change in ({"switch_to": "qwen3-8b"}, {"run": "static"}, {"run": "replay"}):
@@ -305,8 +327,9 @@ class ReplayWebTests(unittest.TestCase):
                     self.assertIn(f'4 × {each} GiB', self.post(fields, "/report.html"))
                     retarget = json.loads(self.post(dict(fields, external_target_pct="81.82"), "/retarget"))
                     if backend == "memcache":
-                        self.assertIn("4 × 50 GiB", retarget["html"])
-                        self.assertIn("参考首档为 194 GiB", retarget["html"])
+                        self.assertIn("建议配置　4 × 50 GiB", retarget["html"])
+                        self.assertIn("4 × 49 GiB", retarget["html"])
+                        self.assertIn("参考首档为 195 GiB", retarget["html"])
 
     def test_mooncake_ratio_inactive_fields_and_cache(self):
         fields = dict(example_fields("/replay/q38-1-warm"), backend="mooncake", low_pct="invalid",

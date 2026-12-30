@@ -8,7 +8,7 @@ import json
 import sys
 
 from .dataset_trace import local_base, persist
-from .deployment import BLOCK_SIZES
+from .deployment import BLOCK_HINT, BLOCK_SIZES
 from .trace import Request
 
 MAX_BYTES = 192 * 1024**2
@@ -108,7 +108,7 @@ def import_jsonl(stream, size, *, mode="chat", block_size=512):
     if mode not in ("raw", "chat"):
         raise ValueError("正文模式需为 chat 或 raw")
     if type(block_size) is not int or block_size not in BLOCK_SIZES:
-        raise ValueError("请选择支持的轨迹块长（16 至 8192 的二次幂、1536 或 1792）")
+        raise ValueError("请选择支持的轨迹块长。" + BLOCK_HINT)
     kind = known = None
     count, nodes, requests = 0, {}, []
     for line_no, row in _rows(stream, size):

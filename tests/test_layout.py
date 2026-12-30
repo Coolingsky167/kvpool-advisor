@@ -145,7 +145,8 @@ class LayoutTest(unittest.TestCase):
 
     def test_reject_unsupported_or_invalid_deployments(self):
         for patch in (
-            {"tp": 2}, {"pcp": 2}, {"dp": True}, {"decode_write": True},
+            {"tp": 0}, {"tp": 3}, {"tp": True}, {"pp": 0}, {"pp": 1.5},
+            {"pcp": 2}, {"dp": True}, {"decode_write": True},
             {"ssd": True}, {"replay_ssm": True}, {"hash_lookahead": 2},
             {"block_alignment": 0}, {"mtp_steps": 0}, {"kv_dtype": "int8"},
             {"mtp_full_layers": 2}, {"max_model_len": "262144"}, {"typo": 0},

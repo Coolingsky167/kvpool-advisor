@@ -282,6 +282,7 @@ button:disabled:not(.model):hover{background:revert}
 .dv-summary .dv-word{font-size:25px;line-height:1.7;color:#98480d}
 .dv-summary>div>small,.dv-targets small{font-size:12px;color:var(--muted)}
 .dv-result .rp-verdict{margin:11px 0 0;padding:0;background:transparent}
+.dv-result .dv-compat{margin:10px 0 0;padding:8px 12px;background:#fff5e5;color:#804508;border-radius:7px}
 .dv-alert h2{color:#974809}
 .dv-alert .rp-verdict{background:#fff5e5;color:#884509;padding:8px 12px}
 .dv-targets{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:15px}
@@ -290,6 +291,30 @@ button:disabled:not(.model):hover{background:revert}
 .dv-targets span{font-size:12px;color:var(--muted);font-weight:500}
 .dv-targets button[aria-pressed=true]{background:#eaf8f5;color:#07594f;border-color:#6fb2ab}
 .dv-details summary{font-size:13px;color:var(--muted)}
+.dv-tiers{display:flex;align-items:baseline;justify-content:space-between;gap:3px 12px;flex-wrap:wrap;padding:10px 12px;margin-top:10px;border-radius:8px;background:#f2f8fa;color:#3e596b;font-size:13px;font-variant-numeric:tabular-nums}
+.dv-tiers strong{color:#076c61;font-size:15px}
+.dv-tiers span:last-of-type,.dv-tiers small{flex-basis:100%}
+.dv-tiers small{font-size:12px;color:var(--muted)}
+.pv-detail{container-type:inline-size}
+.pv-detail summary{line-height:1.7;color:#16685f;overflow-wrap:anywhere}
+.pv-detail .pv-shards{margin-top:10px;max-height:440px;overflow:auto}
+.pv-detail tr th,.pv-detail tr td{padding:9px 8px}
+.pv-detail tr th{background:inherit;position:static}
+.pv-detail th:not(:first-child){text-align:right}
+.pv-detail p{font-size:13px;line-height:1.65;color:#52677a;margin:8px 0}
+@container(max-width:570px){
+ .pv-detail table,.pv-detail tbody{display:block;white-space:normal}
+ .pv-detail table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .pv-detail tr{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;padding:10px 8px;border-bottom:1px solid #e1eaee}
+ .pv-detail tr:nth-child(odd){background:#f5f9fa}
+ .pv-detail tr th,.pv-detail tr td{padding:0;border:0;line-height:1.55;font-size:12px}
+ .pv-detail td:nth-child(2){text-align:left;color:#52677a}
+ .pv-detail td:nth-child(3){grid-column:1/3;text-align:left;color:#52677a;font-weight:400;overflow-wrap:anywhere}
+ .pv-detail td:nth-child(3)::before{content:"TP "}
+ .pv-detail td:nth-child(4){font-weight:400;color:#52677a}
+ .pv-detail td:nth-child(5){grid-column:3;grid-row:1;color:#065d55}
+ .pv-detail td:nth-child(5)::after{content:" MiB"}
+}
 @container(max-width:580px){
  .dv-summary{grid-template-columns:1fr 1fr;padding:12px 0}
  .dv-summary>div:first-child{grid-column:1/-1;display:flex;gap:3px 10px;flex-wrap:wrap;align-items:baseline;padding-bottom:8px;border-bottom:1px solid #d7e5ea;margin-bottom:9px}
@@ -313,9 +338,6 @@ button:disabled:not(.model):hover{background:revert}
 .rp-math li:last-child{padding-bottom:0}
 .rp-kpis small,.rp-legend,.rp-ends,.rp-caption{font-size:12px;color:var(--muted)}
 .rp-legend{display:flex;gap:7px 15px;align-items:center;flex-wrap:wrap;margin:16px 0 11px}
-.rp-examples{padding:12px 16px;background:#f3f8fa;color:#546776;font-size:12px;border-bottom:1px solid #e4ebf0}
-.rp-examples div{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:8px;margin-top:8px}
-.rp-examples div a{font-size:12px;font-weight:600;color:#096c64}
 .rp-legend span{display:flex;align-items:center;gap:6px}
 .rp-legend span:before{content:"";display:block;background:var(--series);width:10px;height:10px;border-radius:3px}
 .rp-legend small{font-size:12px;margin-left:-9px}
@@ -331,6 +353,8 @@ button:disabled:not(.model):hover{background:revert}
 .rp-line{stroke-width:2.5px;stroke-linejoin:round}
 .rp-grid{--series:#e3ebf0}
 .rp-mark{--series:#173444;stroke-dasharray:3 3}
+.rp-mark.rp-try{--series:#007569;stroke-dasharray:6 2}
+.rp-legend .rp-try-label{color:#007569;margin-left:0}
 .rp-target{stroke-dasharray:7 4;stroke-width:1.5px}
 .rp-limit{--series:#b3690a;stroke-dasharray:3 5;stroke-width:2px}
 .rp-legend .rp-limit:before{width:19px;height:0;border-radius:0;border-top:2px dashed var(--series);background:none}
@@ -397,5 +421,5 @@ button:disabled:not(.model):hover{background:revert}
  .panel,.derivation,tr{break-inside:avoid;box-shadow:none}
  body{background:#fff;print-color-adjust:exact}
  .run-tabs{display:none}
- .rp-panel .scroll{max-height:none}
+ .rp-panel .scroll,.pv-detail .pv-shards{max-height:none}
 }

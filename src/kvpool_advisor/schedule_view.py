@@ -8,7 +8,7 @@ from .capacity_view import number
 # Don't copy potentially long checkpoint lists, prompt data or internal identities.
 _FIELDS = ("request", "group", "arrive_step", "probe_step", "admit_step", "finish_step",
            "probes", "lost_step", "lost_phase", "reason", "external_tokens", "hbm_tokens",
-           "computed_tokens")
+           "computed_tokens", "partial_shards")
 
 
 def _rows(rows, groups):

@@ -2,6 +2,7 @@
 
 import csv
 import json
+from math import ceil
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -9,13 +10,14 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from kvpool_advisor.backends import get_backend
 from kvpool_advisor.planner import plan
 from kvpool_advisor.replay_cache import ReplayCache
 from kvpool_advisor.scheduled_dram import MemCache
 from kvpool_advisor.view import page
 from kvpool_advisor.web import example_fields, scenario_from_form
 
-OUT = ROOT / "examples" / "qwen38-pc90"
+OUT = ROOT / "outputs" / "v1.6.1" / "diagnostics"
 GIB = 1 << 30
 N = 128 * 131072
 
@@ -56,10 +58,28 @@ def check_evictions(replay):
             assert e["before_bytes"] - e["after_bytes"] == e["freed_bytes"]
 
 
+def windows(item, stop=None, *, cache_results=False):
+    """Split the exact grid to respect the per-report work budget."""
+    opts = item["replay"]
+    if stop is None:
+        start = plan({**item, "replay": dict(opts, min_gib=1, max_gib=1)})["replay"]
+        size = get_backend().no_eviction_bytes(start["reference"]["peak_bytes"], opts)
+        stop = ceil(size / GIB)
+    batches = []
+    for lo in range(1, stop + 1, 96):
+        job = {**item, "replay": dict(opts, min_gib=lo, max_gib=min(stop, lo + 95))}
+        cache = ReplayCache() if cache_results else None
+        report = plan(job, replay_cache=cache)
+        assert not report["replay"]["sampled"]
+        batches.append((job, cache, report))
+    return batches
+
+
 def run(groups, warm, mode, table):
     item = scenario(groups, warm, mode)
-    cache = ReplayCache()
-    report = plan(item, replay_cache=cache)
+    batches = windows(item, cache_results=mode == "concurrent")
+    points = [p for _, _, result in batches for p in result["replay"]["points"]]
+    report = batches[-1][2]
     r = report["replay"]
     assert r["backend"]["revision"] == "key-quota-v1"
     assert not r["sampled"] and not r["selected_gib"]
@@ -69,7 +89,7 @@ def run(groups, warm, mode, table):
     else:
         assert ref == (64 * (128 - groups) if mode == "serial" else
                        (8252 if groups == 1 else 6145)) * 1792
-    for index, point in enumerate(r["points"], 1):
+    for index, point in enumerate(points, 1):
         assert point["gib"] == index
         assert point["hbm_tokens"] == 0 and point["external_tokens"] + point["computed_tokens"] == N
         assert 0 <= point["external_tokens"] <= (128 if warm else 128 - groups) * 65 * 1792
@@ -90,8 +110,9 @@ def run(groups, warm, mode, table):
                           steps=point.get("steps"), probes=point.get("probes"),
                           eviction_rounds=point["eviction_rounds"], eviction_target=point["eviction_target"],
                           eviction_shortfall=point["eviction_shortfall"], evicted_bytes=point["evicted_bytes"]))
-    first = next(p["gib"] for p in r["points"] if p["feasible"] and p["external_tokens"] >= ref)
-    assert first == r["ceiling"]["first_reference_gib"]
+    first = next(p["gib"] for p in points if p["feasible"] and p["external_tokens"] >= ref)
+    assert first == next(b["replay"]["ceiling"]["first_reference_gib"] for _, _, b in batches
+                         if b["replay"]["ceiling"]["first_reference_gib"])
     assert r["current"]["external_tokens"] == (ref if groups == 1 else 0)
     if groups == 1:
         assert r["current"]["evictions"] == r["current"].get("warmup", {}).get("evictions", 0) == 0
@@ -101,57 +122,61 @@ def run(groups, warm, mode, table):
         trace, sched = r["trace"], r["schedule"]
         assert sum(row["external_tokens"] for row in trace) == r["current"]["external_tokens"]
         if groups == 32 and warm:
-            assert r["current"]["warmup"]["writes"] == 32 * (65 + 17) + 15
-            assert r["current"]["warmup"]["evictions"] == 684
-            assert r["current"]["evictions"] == 11693
+            assert r["current"]["warmup"]["writes"] == 32 * 65 + 4 * (32 * 17 + 15)
+            assert r["current"]["warmup"]["evictions"] == 1119
+            assert r["current"]["evictions"] == 18959
             assert r["current"]["steps"] == 2337 and r["current"]["probes"] == 2445
             assert r["current"]["causes"] == {"evicted": 128}
             assert [trace[9][k] for k in ("lost_step", "probe_step", "admit_step", "finish_step")] == [21,147,165,184]
-            assert sched["steps"][529+20][3:5] == [228, [9,10,11,12]]
-            assert r["points"][193]["external_tokens"] > r["points"][194]["external_tokens"]
-        targets = (194, 200, 205) if groups == 32 and warm else (None,) * 3 if groups == 32 else (6,) * 3
+            assert sched["steps"][529+20][3:5] == [373, [9,10,11,12]]
+            assert points[179]["external_tokens"] > points[180]["external_tokens"]
+        targets = (194, 198, 205) if groups == 32 and warm else (None,) * 3 if groups == 32 else (6,) * 3
         checks = dict(zip((80, 85, 88), targets))
         if warm:
             checks.update({88.8671875: first, 88.87: None})
         for goal, expected in checks.items():
-            retarget = {**item, "replay": dict(item["replay"], external_target_pct=goal)}
-            v = plan(retarget, replay_cache=cache, cache_only=True)["replay"]
-            assert (v["selected_gib"], v["sustained_gib"]) == (expected, expected)
-            assert v["trace_gib"] == (expected or 128)
-            point = r["points"][expected-1] if expected else r["current"]
-            assert sum(row["external_tokens"] for row in v["trace"]) == point["external_tokens"]
+            for job, cache, _ in batches:
+                retarget = {**job, "replay": dict(job["replay"], external_target_pct=goal)}
+                v = plan(retarget, replay_cache=cache, cache_only=True)["replay"]
+                lo, hi = job["replay"]["min_gib"], job["replay"]["max_gib"]
+                selected = max(lo, expected) if expected and expected <= hi else None
+                assert (v["selected_gib"], v["sustained_gib"]) == (selected, selected)
+                assert v["trace_gib"] == (selected or 128)
+                point = points[selected-1] if selected else r["current"]
+                assert sum(row["external_tokens"] for row in v["trace"]) == point["external_tokens"]
     else:
-        assert first == (6 if groups == 1 else 204 if warm else 206)
-    print(groups, warm, mode, len(r["points"]), r["ceiling"]["first_positive_gib"], first, ref, flush=True)
+        assert first == (6 if groups == 1 else 203 if warm else 204)
+    print(groups, warm, mode, len(points), first, ref, flush=True)
     return item, report
 
 
 def promotion_control():
     """Only change the candidate promotion hook. Actual reads and saves are unchanged."""
     item = scenario(32, True, "concurrent")
-    item["replay"]["max_gib"] = 205
     original = MemCache.promote
     def only_full(pool, keys):
         original(pool, (key for key in keys if isinstance(key, int)))
 
     rows = []
-    for label, hook, expected in (("no_probe_refresh", lambda pool, keys: None, 177),
-                                  ("full_only", only_full, 175), ("all_candidates", original, 205)):
+    for label, hook, expected in (("no_probe_refresh", lambda pool, keys: None, 169),
+                                  ("full_only", only_full, 169), ("all_candidates", original, 205)):
         with patch.object(MemCache, "promote", hook):
-            r = plan(item)["replay"]
-        first = r["ceiling"]["first_reference_gib"]
+            batches = windows(item, stop=205)
+        points = [p for _, _, b in batches for p in b["replay"]["points"]]
+        first = next(b["replay"]["ceiling"]["first_reference_gib"] for _, _, b in batches
+                     if b["replay"]["ceiling"]["first_reference_gib"])
         assert first == expected, (label, first)
-        assert len(r["points"]) == 205 and not r["sampled"]
-        assert r["reference"]["external_tokens"] == 128 * 65 * 1792
-        assert first == next((p["gib"] for p in r["points"] if p["feasible"] and
-                              p["external_tokens"] == r["reference"]["external_tokens"]), None)
+        assert len(points) == 205
+        assert first == next((p["gib"] for p in points if p["feasible"] and
+                              p["external_tokens"] == 128 * 65 * 1792), None)
         print(label, first, flush=True)
         rows.extend(dict(promotion=label, dram_gib=p["gib"], external_tokens=p["external_tokens"],
-                         external_rate=p["external_rate"], feasible=p["feasible"]) for p in r["points"])
+                         external_rate=p["external_rate"], feasible=p["feasible"]) for p in points)
     export_csv("concurrent-promotion.csv", rows)
 
 
 def main():
+    OUT.mkdir(parents=True, exist_ok=True)
     items, table = [], []
     for groups, warm in [(32, True), (1, True), (32, False), (1, False)]:
         _, base = run(groups, warm, "serial", table)

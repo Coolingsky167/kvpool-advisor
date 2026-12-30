@@ -136,6 +136,7 @@ def parse_model(raw: dict) -> dict:
         "full_layers": full_count,
         "state_layers": len(layers) - full_count,
         "kv_heads": kv_heads,
+        "query_heads": q_heads,
         "head_dim": dim,
         "full_elements_per_token_per_layer": 2 * kv_heads * dim,
         "linear": _linear_spec(text) if _GDN in layers else None,

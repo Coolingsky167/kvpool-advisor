@@ -13,6 +13,7 @@ from urllib.parse import parse_qs
 from .advisor import DEFAULT_CAPACITY
 from .backends import DEFAULT_BACKEND, MOONCAKE_EVICTION_PCT
 from .catalog import CatalogProfile, PREFIX
+from .catalog_layout import infer_qsa_block
 from .catalog_view import block_options
 from .planner import plan
 from .presets import DEFAULT_MODEL, Q38_BLOCK, REPLAY_EXAMPLES, new_catalog_scenario, preset
@@ -32,12 +33,12 @@ _LOAD_FIELDS = ("input_len", "output_len", "data_num", "concurrency",
 _REPLAY_FIELDS = {"analysis", "hbm_source", *DEFAULT_REPLAY} - {"target_pct"}
 _FORM_DEFAULTS = {"accounting": "pool", "backend": DEFAULT_BACKEND, "mooncake_eviction_pct": str(MOONCAKE_EVICTION_PCT),
                   "scheduler": NEW_RUN_SCHEDULER, "hbm_enabled": "true", "trace_source": "synthetic",
-                  "prefix_test": "false", "dp": "1"}
+                  "prefix_test": "false", "dp": "1", "tp": "1", "pp": "1"}
 _RETIRED_MODE = "此回放模式已停用。请刷新页面，确认 MemCache 部署参数后重新计算。"
 _R1_EXAMPLES = {"/replay/r1-1": "r1_chat_1", "/replay/r1-32": "r1_chat_32"}
 _Q38_MODEL = PREFIX + "qwen3.8-flash-next"
 _Q38_EXAMPLES = {f"/replay/q38-{group}{suffix}": group
-                 for group in ("1", "32") for suffix in ("", "-warm")}
+                 for group in ("1", "32") for suffix in ("", "-warm", "-bf16")}
 _EXAMPLE_PATHS = {*REPLAY_EXAMPLES, *_R1_EXAMPLES, *_Q38_EXAMPLES}
 
 
@@ -53,11 +54,11 @@ def defaults(model_id=DEFAULT_MODEL):
         **{k: str(PC90_WORKLOAD[k]) for k in _LOAD_FIELDS},
         **{k: "" if v is None else str(v) for k, v in scenario["capacity"].items()},
         "busy_pct": "", "shared_tokens": "", "command": "", "analysis": "external", "hbm_source": "budget",
-        **_FORM_DEFAULTS,
+        **_FORM_DEFAULTS, "grid_mode": "auto", "min_gib": "",
         **{k: "" if v is None else str(v) for k, v in DEFAULT_REPLAY.items() if k in _REPLAY_FIELDS},
     }
     if library:
-        fields.update(block_size=str(dep["block_alignment"]), grid_mode="auto", min_gib="")
+        fields.update(block_size=str(dep["block_alignment"]))
         for key in ("index", "recurrent", "window_policy"):
             if key in model:
                 fields[key] = model[key]
@@ -73,6 +74,11 @@ def defaults(model_id=DEFAULT_MODEL):
 
 def example_fields(path):
     if path in _Q38_EXAMPLES:
+        if path.endswith("-bf16"):
+            return {**defaults(_Q38_MODEL), "hbm_enabled": "false", "prefix_num": _Q38_EXAMPLES[path],
+                    "prefix_test": "true", "tp": "4", "pp": "1", "current_gib": "200",
+                    "kv_dtype": "bf16_fp16", "index": "bf16_fp16", "recurrent": "bf16_fp16",
+                    "block_size": "auto", "mode": "fixed", "external_target_pct": "88"}
         warm = path.endswith("-warm")
         return {**defaults(_Q38_MODEL), "hbm_enabled": "false", "prefix_num": _Q38_EXAMPLES[path],
                 "prefix_test": "true" if warm else "false",
@@ -161,16 +167,16 @@ def scenario_from_form(fields):
                         hbm_blocks=None if budget else numeric("hbm_blocks", integer=True))
             if hbm and profile.hybrid:
                 opts["local_states"] = fields["local_states"]
-        if isinstance(profile, CatalogProfile):
-            opts["grid_mode"] = fields["grid_mode"]
-            if fields["min_gib"].strip():
-                opts["min_gib"] = numeric("min_gib")
+        opts["grid_mode"] = fields["grid_mode"]
+        if fields["min_gib"].strip():
+            opts["min_gib"] = numeric("min_gib")
         settings(opts)
         base["replay"] = opts
     elif fields["analysis"] != "static":
         raise ValueError("请选择容量规划目标")
     cap = base["capacity"]
-    base["deployment"]["local_service_mode"] = fields["local_service_mode"]
+    base["deployment"].update(local_service_mode=fields["local_service_mode"],
+                              tp=numeric("tp", True), pp=numeric("pp", True))
     for key in cap:
         if key == "busy_pct":
             multi = numeric("services", integer=True) > 1
@@ -187,7 +193,13 @@ def scenario_from_form(fields):
         for key in ("index", "recurrent", "window_policy"):
             if key in base["catalog"]:
                 base["catalog"][key] = fields[key]
-        base["deployment"]["block_alignment"] = trace_block or numeric("block_size", True)
+        if trace_block is not None:
+            block = trace_block
+        elif fields["block_size"] == "auto":
+            block = infer_qsa_block(profile, base["catalog"], base["deployment"]["tp"])
+        else:
+            block = numeric("block_size", True)
+        base["deployment"]["block_alignment"] = block
         if not profile.hybrid:
             base["deployment"]["max_batched_tokens"] = max(4096, base["deployment"]["block_alignment"])
     else:
@@ -270,6 +282,18 @@ class LocalHandler(BaseHTTPRequestHandler):
             return self._reply("", 204)
         if self.path == "/planner.js":
             return self._reply(_SCRIPT, mime="text/javascript")
+        # Fixed, read-only regression artifacts from the source checkout.
+        # Never interpolate a request path into a filesystem path.
+        report = {"/reports/pc90-pp/": "compare.html",
+                  "/reports/pc90-pp/compare.js": "compare.js",
+                  "/reports/pc90-pp/bf16.js": "bf16.js",
+                  "/reports/pc90-pp/measurements.js": "measurements.js"}.get(self.path)
+        if report:
+            artifact = Path(__file__).resolve().parents[2] / "examples/qwen38-pc90/v1.6.2" / report
+            if not artifact.is_file():
+                return self.send_error(404)
+            mime = "text/javascript" if report.endswith(".js") else "text/html"
+            return self._reply(artifact.read_text(encoding="utf-8"), mime=mime)
         if self.path.startswith("/model?"):
             values = parse_qs(self.path.partition("?")[2]).get("id", [])
             try:
@@ -320,10 +344,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             form.pop("target_pct", None)
             if "step_budget" in fields:
                 form.setdefault("step_budget", [fields["step_budget"]])
+            if "block_size" not in fields:
+                form.setdefault("grid_mode", [fields["grid_mode"]])
+                form.setdefault("min_gib", [""])
             if "backend" not in form and form.get("local_service_mode") == ["standalone"]:
                 # Pre-1.5 standalone tabs never exposed the count.
                 form.update(services=["1"], busy_pct=[""])
-            for key in ("prefix_test", "dp", "scheduler", "backend", "mooncake_eviction_pct"):
+            for key in ("prefix_test", "dp", "scheduler", "backend", "mooncake_eviction_pct", "tp", "pp"):
                 form.setdefault(key, [fields[key]])
             if form.get("analysis") == ["replay"]:
                 form["analysis"] = ["external"]

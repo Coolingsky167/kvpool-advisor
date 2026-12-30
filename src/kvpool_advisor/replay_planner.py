@@ -11,6 +11,7 @@ from .replay import run_trace
 from .replay_advisor import GIB, scan, settings, validate_range
 from .replay_cache import CacheMiss, ReplayCache
 from .replay_policy import FullPolicy, CheckpointPolicy
+from .sharded_pool import ShardedPool, placeholder_shards, shard_sizes
 from .storage import aligned_bytes
 from .trace import Request, prefix_warmup, prefix_warmup_count, synthetic_trace
 
@@ -21,8 +22,13 @@ def _policy(layout, dep, mode, alignment, opts):
     if not chunks:
         raise ValueError("池化回放的单步预算至少需要覆盖一个完整块")
     # 07 supplies aligned bytes per group. 04 supplies physical slot bytes.
-    full = aligned_bytes(layout["full_key_bytes"], alignment)
-    states = tuple(aligned_bytes(size, alignment) for size in layout["state_group_bytes"])
+    if "parallel" in layout:
+        groups = layout["parallel"]["groups"]
+        full = groups[0]["allocated_bytes"]
+        states = tuple(g["allocated_bytes"] for g in groups[1:])
+    else:
+        full = aligned_bytes(layout["full_key_bytes"], alignment)
+        states = tuple(aligned_bytes(size, alignment) for size in layout["state_group_bytes"])
     tail_extra = layout.get("tail_extra_slots", 0)
     if not states:
         return FullPolicy(size, full, chunks, tail_extra=tail_extra)
@@ -68,6 +74,7 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
     if "state_slot_widths" in layout or recorded:
         opts.setdefault("grid_mode", "auto")
     policy = _policy(layout, deployment, mode, alignment, opts)
+    groups = layout.get("parallel", {}).get("groups")
     if concurrent:
         from .concurrent import required_slots, run_concurrent
     warm_count = 0
@@ -107,7 +114,12 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
                 required = max(required, required_slots(
                     policy, Request(1, load["shared_tokens"], ()), full_count=shared))
     too_many_requests = not recorded and load["data_num"] + warm_count > 10_000
-    if too_many_requests or work > 1_000_000 or policy.workspace > 100_000:
+    # 区分逻辑候选与物理分片。前者约束轨迹大小，后者还包含逐键查询；
+    # 分片按每个请求展开，不会一次性构造整批的物理候选列表。
+    logical_work = work
+    if groups:
+        work = work * sum(g["key_count"] for g in groups) // len(groups)
+    if too_many_requests or logical_work > 1_000_000 or work > 1_500_000 or policy.workspace > 100_000:
         if warm_count:
             raise ValueError(f"含 {warm_count:,} 条预热请求的回放规模过大，请减少前缀组数、dp、正式条数或块数")
         raise ValueError("单次回放规模过大，请减少请求条数、块数或临时槽数")
@@ -115,7 +127,11 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
         # A waiting head can be probed after every running chunk. Charge
         # additional work to the sweep even though these are not new keys.
         blocks = max((len(req.keys) for req in trace), default=0) if recorded else full
-        work *= max(1, min(64, 1 + blocks // (policy.chunk_blocks * 4))) if concurrency > 1 else 1
+        if concurrency > 1:
+            # ShardedPool.promote 复用队首请求展开后的候选列表。首次计完整
+            # 分片开销，重探仍要检查驻留并更新顺序，至少按逻辑候选量计。
+            repeats = min(63, blocks // (policy.chunk_blocks * 4))
+            work += repeats * max(logical_work, (work + 7) // 8)
         opts.setdefault("grid_mode", "auto")
     validate_range(capacity, opts, work)
     equivalent = "state_slot_widths" in layout
@@ -135,7 +151,15 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
     warmup = None
     current_bytes = int(capacity["services"] * Fraction(str(capacity["current_gib"])) * GIB)
     has_keys = any(req.keys for req in trace) if recorded else bool(full)
-    largest_key = max((policy.full_bytes, *policy.state_bytes)) if has_keys else 0
+    sizes = shard_sizes(groups) if groups else ((policy.full_bytes,), *((n,) for n in policy.state_bytes))
+    placeholders = placeholder_shards(groups) if groups else ()
+    largest_key = max(max(group) for group in sizes) if has_keys else 0
+
+    def fresh_pool(capacity, occupied):
+        store = create_pool(backend, opts, capacity, occupied)
+        if groups and any(len(g) > 1 for g in sizes):
+            return ShardedPool(store, sizes, placeholders=placeholders if capacity is None else ())
+        return store
 
     def evaluate(capacity, occupied, detail):
         nonlocal trace, warmup
@@ -143,7 +167,7 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
             trace = synthetic_trace(load, full, shared)
             if load.get("prefix_test"):
                 warmup = prefix_warmup(load, layout["block_size"], layout["hash_lookahead"])
-        pool = create_pool(backend, opts, capacity, occupied)
+        pool = fresh_pool(capacity, occupied)
         if concurrent:
             metrics, rows = run_concurrent(
                 trace, policy, slots, pool, detail=detail, hbm_enabled=enabled,
@@ -152,17 +176,22 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
             if capacity == current_bytes:
                 # Keep the same-load, same-capacity comparison inside the
                 # measurement cache. Changing a goal must not launch a run.
-                serial_pool = create_pool(backend, opts, capacity, occupied)
+                serial_pool = fresh_pool(capacity, occupied)
                 serial, _ = run_trace(trace, policy, slots, serial_pool, hbm_enabled=enabled, warmup=warmup)
                 metrics["serial"] = {k: serial[k] for k in (
                     "hbm_tokens", "external_tokens", "external_rate", "writes", "evictions", "failures")}
-            return metrics, rows
-        return run_trace(trace, policy, slots, pool, detail=detail, hbm_enabled=enabled, warmup=warmup)
+        else:
+            metrics, rows = run_trace(trace, policy, slots, pool, detail=detail, hbm_enabled=enabled, warmup=warmup)
+        # 只有无限容量才无驱逐、无重复分配，可累计去重后的占位净量。
+        if capacity is None and placeholders:
+            metrics.update(placeholder_keys=pool.placeholder_keys, placeholder_bytes=pool.placeholder_bytes)
+        return metrics, rows
 
     if replay_cache is None:
         if cache_only:
             raise CacheMiss("当前配置暂无回放结果，请先点击计算")
-        result = scan(evaluate, capacity, opts, work_per_run=work, largest_key_bytes=largest_key)
+        result = scan(evaluate, capacity, opts, work_per_run=work, largest_key_bytes=largest_key,
+                      refine=bool(groups), empty_stage=bool(placeholders))
     else:
         # Capacity limits and goals are assessed on each request. The
         # simulated traces depend on the grid, occupancy and engine inputs.
@@ -175,7 +204,8 @@ def replay_plan(*, layout, deployment, load, mode, alignment, capacity, raw,
         inference = {k: v for k, v in deployment.items() if k != "local_service_mode"}
         inputs = (backend.revision, layout, inference, load, mode, alignment, grid, simulation)
         with replay_cache.measurements(inputs, evaluate, cache_only=cache_only) as reuse:
-            result = scan(reuse, capacity, opts, work_per_run=work, largest_key_bytes=largest_key)
+            result = scan(reuse, capacity, opts, work_per_run=work, largest_key_bytes=largest_key,
+                          refine=bool(groups), empty_stage=bool(placeholders))
     result.update(backend={"name": backend.name, "revision": backend.revision},
                   hbm_slots=slots if enabled or concurrent else 0, min_slots=required, workspace_slots=policy.workspace)
     if concurrent:

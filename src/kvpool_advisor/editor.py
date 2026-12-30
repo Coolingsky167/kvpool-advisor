@@ -10,14 +10,14 @@ from .deployment import LOCAL_SERVICE_MODES
 from .dataset_import import BLOCK_SIZES
 from .dataset_trace import dataset_choices
 from .planner import MODES
-from .presets import PRECISIONS, REPLAY_EXAMPLES, Q38_BLOCK, Q38_BUDGET, preset
+from .presets import PRECISIONS, Q38_BLOCK, Q38_BUDGET, preset
 from .workload import PC90_WORKLOAD
 
 
 def _controls(fields):
     def entry(label, key, placeholder="", wide=False):
         attr = 'class="wide"' if wide else ""
-        numeric = "numeric" if key in {"prefix_num", "dp", "hbm_blocks", "data_num", "concurrency", "services"} else "decimal"
+        numeric = "numeric" if key in {"tp", "pp", "prefix_num", "dp", "hbm_blocks", "data_num", "concurrency", "services"} else "decimal"
         return (f'<label {attr}>{label}<input inputmode="{numeric}" name="{key}" value="{escape(fields[key])}" '
                 f'placeholder="{placeholder}" autocomplete="off"></label>')
 
@@ -92,13 +92,6 @@ def _workload(fields, entry, select, context):
 def editor(fields, icon):
     entry, select = _controls(fields)
     profile = preset(fields["model_id"])
-    demos = "".join(f'<a href="{path}">{label}</a>' for path, (label, _, _) in REPLAY_EXAMPLES.items())
-    demos += ('<a href="/replay/r1-1">R1 · PC90 · 1 组</a>'
-              '<a href="/replay/r1-32">R1 · PC90 · 32 组</a>'
-              '<a href="/replay/q38-1" title="Qwen3.8-Flash-Next · PC90 · 1 组 · 单 P 并发 32 · 不预热">Qwen3.8 · 1 组不预热</a>'
-              '<a href="/replay/q38-32" title="Qwen3.8-Flash-Next · PC90 · 32 组 · 单 P 并发 32 · 不预热">Qwen3.8 · 32 组不预热</a>'
-              '<a href="/replay/q38-1-warm" title="Qwen3.8-Flash-Next · PC90 · 1 组 · 单 P 并发 32 · 预热">Qwen3.8 · 1 组预热</a>'
-              '<a href="/replay/q38-32-warm" title="Qwen3.8-Flash-Next · PC90 · 32 组 · 单 P 并发 32 · 预热">Qwen3.8 · 32 组预热</a>')
     types = {dtype: dtype.upper() for dtype in PRECISIONS}
     library = isinstance(profile, CatalogProfile)
     context = profile.record["max_position_embeddings"] if library else profile.deployment["max_model_len"]
@@ -142,7 +135,6 @@ def editor(fields, icon):
     return f"""
     <aside class="panel">
       <div class="row section"><h2>{icon("settings")}场景参数</h2><a href="/">重置</a></div>
-      <div class="rp-examples"><span>载入示例 · 仅填入参数</span><div>{demos}</div></div>
       <div class="group">
         <div class="row"><h3>模型与精度</h3><span class="catalog-count">{len(DIRECTORY)} 个型号</span></div>
         <input type="hidden" name="model_id" value="{escape(fields["model_id"])}">
@@ -155,6 +147,10 @@ def editor(fields, icon):
       {_workload(fields, entry, select, context)}
       <div class="group inference">
         <h3>推理部署</h3>
+        <div class="inputs">
+          {entry("张量并行 · TP", "tp")}{entry("流水线并行 · PP", "pp")}
+        </div>
+        <p data-parallel-hint>TP 拆分每层的张量，PP 拆分模型层。外池贡献实例数独立设置。</p>
         {'<p class="dataset-only load-warning">此 A5 部署需要额外的前瞻 token，已分块轨迹不包含该信息。请改用 AISBench 合成负载。</p>' if not library and profile.hybrid else ''}
         {block_controls}
         <p class="static-only">整批保留按全部目标键计算，无需 HBM 预算。</p>
@@ -167,7 +163,7 @@ def editor(fields, icon):
             <div class="by-blocks">{entry("总槽数 · 含空槽" if library else "总块数 · 含空块", "hbm_blocks", "含空槽" if library else "按启动日志")}</div>
           </div>
           <p class="by-budget">{hbm_note}</p>
-          <p class="by-blocks">{hbm_note if library else "填入启动日志中的物理总块数，回放会扣除一个永久空块。"}</p>
+          <p class="by-blocks">取各卡最小总数，含 1 个空槽。{hbm_note if library else "优先使用启动日志的实测块数。"}</p>
         </div>
         {state_controls}
       </div>
@@ -217,7 +213,10 @@ def _layout_hint(fields):
     profile = preset(fields["model_id"])
     if not isinstance(profile, CatalogProfile) or profile.id != "qwen3.8-flash-next":
         return ""
-    minimum = {key: minimum_qsa_block(profile, key) for key in profile.options("recurrent")}
+    f = profile.record["fields"]
+    minimum = {str(tp): {key: minimum_qsa_block(profile, key, tp) for key in profile.options("recurrent")}
+               for tp in range(1, f["num_attention_heads"] + 1)
+               if all(f[name] % tp == 0 for name in ("num_attention_heads", "linear_num_key_heads", "linear_num_value_heads"))}
     return f"""<div class="manual-load replay-layout" data-deploy-hint
                  data-minimum="{escape(json.dumps(minimum))}" data-block="{Q38_BLOCK}" data-budget="{Q38_BUDGET}">
           <span data-deploy-info></span>

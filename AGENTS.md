@@ -2,12 +2,12 @@
 
 ## 从这里开始
 
-本仓库维护 Python 版 **V1.5.0**。用户关心的是目标外池命中率下整个共享池需要多少 DRAM、每个贡献实例如何配置、再小一档会怎样。结果需要能回溯到实际输入、复用的 token、写入的键和驱逐事件。界面和面向用户的说明使用中文。
+本仓库维护 Python 版 **V1.6.2**。用户关心的是目标外池命中率下整个共享池需要多少 DRAM、每个贡献实例如何配置、再小一档会怎样。结果需要能回溯到实际输入、复用的 token、写入的键和驱逐事件。界面和面向用户的说明使用中文。
 
 **当前协作分工**　本文面向主工具开发。`experiments/a5-pc90/` 由另一个会话负责。除非用户重新分配任务，主工具开发时不修改、运行、暂存、提交或还原该目录。主项目可以独立启动、测试和回归。提交前按文件路径检查本次改动，避免全仓暂存带入其他会话的工作。
 
 1. 在含 `run.py`、`pyproject.toml` 和 `src/kvpool_advisor/` 的根目录工作。先看 `git status -sb`、`git log -3 --oneline`，保留其他会话的未提交修改。早期独立网页原型不参与本仓库运行。
-2. 先读 [README](README.md) 的复算示例和 [V1.5 验收](docs/review/v1.5-deployment.md)。[架构](docs/architecture.md) 和 [02–08 设计](README.md#七份详细设计) 记录长期设计，早期报告保留当时的假设。遇到差异时核对当前实现、对应输入和回归测试。
+2. 先读 [README 图解](README.md#图解使用步骤)、[V1.6.2 两组 PC90 复算](examples/qwen38-pc90/v1.6.2/README.md)、[并行与块长](docs/review/v1.6.2-pp.md)、[V1.6.1 写入与回放](docs/review/v1.6.1-flash-next.md)和[多实例基线](examples/qwen38-pc90/v1.6.1/README.md)。[架构](docs/architecture.md) 和 [02–08 设计](README.md#七份详细设计) 记录长期设计，早期报告保留当时的假设。遇到差异时核对当前实现、对应输入和回归测试。
 3. 主程序和常规测试只需 Python 3.10+ 标准库，不需要安装 vLLM、下载模型或连接 NPU。导入正文需要可选的本机分词器，见[使用说明](docs/usage.md#导入真实请求)。Windows 可用 `.\start.cmd` 启动，固定端口用 `.\start.cmd web --port 61120 --open`。
 
 ```powershell
@@ -20,22 +20,24 @@ python run.py web --port 61120 --open
 
 ## 最小复现与验收
 
+用 [32 组预热、TP4 × PP1](http://127.0.0.1:61120/replay/q38-32-bf16) 检查主流程，点击「计算容量」应看到当前 200 GiB、外池命中率 89.84%、首个达标档 165 GiB、建议 168 GiB。下面的四实例例子使用固定 1,792 块长、TP1 × PP1 和 FP32 递归状态。对比结果前先确认选用的基线。
+
 ```powershell
 python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm --hbm-gib 44 --prefix-num 32 --prefix-test --local-service-mode in_process --services 4 --current-gib 32 --backend memcache --external-target-pct 88 --min-gib 190 --max-gib 212 --grid-mode exact
 ```
 
 上例的 `--current-gib 32` 表示**每实例**当前容量，四实例合计 128 GiB。`--min-gib` 与 `--max-gib` 限定**全池**扫描区间。期望推荐 4 × 52 = 208 GiB，命中 14,909,440 / 16,777,216。只把后端改为 `mooncake`，按默认 5% 驱逐比例应得到 4 × 49 = 196 GiB。若使用 `--mooncake-eviction-pct 10`，应得到 4 × 51 = 204 GiB。
 
-**长期离线基线**使用 Qwen3.8-Flash-Next，KV BF16，128 条 × 131,072 输入 token，输出 1，并发 32，速率 0，重复率 0.9，按组轮转。单 P 预算 8,192，块长 1,792，HBM 工作空间 44 GiB，关闭跨请求复用。预热打开时每组额外 1 条，正式阶段才计分。以下为目标 88%、单实例、步长 1 GiB 的首个达标总量。
+**长期离线基线**使用 Qwen3.8-Flash-Next，KV BF16，递归状态 FP32，128 条 × 131,072 输入 token，输出 1，并发 32，速率 0，重复率 0.9，按组轮转。单 P 预算 8,192，块长 1,792，HBM 工作空间 44 GiB，关闭跨请求复用。预热打开时每组额外 1 条，正式阶段才计分。以下为目标 88%、单实例、步长 1 GiB 的首个达标总量。
 
 | 场景 | MemCache 90% / 80% | Mooncake 90% / 5% | 无限容量外池命中率 |
 | --- | ---: | ---: | ---: |
 | 1 组，不预热 | 6 GiB | 6 GiB | 88.1409% |
 | 1 组，预热 | 6 GiB | 6 GiB | 88.8672% |
 | 32 组，不预热 | 不可达 | 不可达 | 65.6357% |
-| 32 组，预热 | 205 GiB | 194 GiB | 88.8672% |
+| 32 组，预热 | 205 GiB | 193 GiB | 88.8672% |
 
-32 组预热、128 GiB 时两个后端均为 0%。若出现差异，先对照[原始输入](examples/qwen38-pc90/concurrent.json)和[逐档结果](examples/qwen38-pc90/v1.5/curves.csv)，再检查预热是否保留、前缀可见时刻、调度顺序和驱逐批次。不要直接把预期值写回算法。
+上表使用 TP1、PP1。32 组预热、128 GiB 时两个后端均为 0%。若出现差异，先对照[原始输入](examples/qwen38-pc90/concurrent.json)和[逐档结果](examples/qwen38-pc90/v1.6.1/curves.csv)，再检查预热是否保留、前缀可见时刻、调度顺序和驱逐批次。不要直接把预期值写回算法。
 
 ## 代码入口与修改范围
 
@@ -48,14 +50,21 @@ python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm 
 | 05 负载 | `workload.py`、`trace.py`、`dataset_import.py`、`dataset_trace.py` | 命令只解析。合成轨迹按组轮转，种子只记录。真实轨迹保留输入顺序。区分预热和正式阶段 |
 | 06 发布与恢复 | `policy.py`、`replay_policy.py`、`replay_planner.py`、`concurrent.py`、`replay.py`、`hbm.py` | 分清哪些 Full 键和状态能发布、何时可读、连续前缀能恢复到哪。不得在通用调度器里写死具体模型 |
 | 07 分配与驱逐 | `storage.py`、`pool_backend.py`、`backends.py`、`scheduled_dram.py`、`mooncake_store.py` | 静态分配与运行时驱逐分开。每档独立创建后端。新增策略通过 ReplayPool 接口注册并检查缓存版本 |
-| 08 选档 | `advisor.py`、`replay_advisor.py`、`ceiling.py`、`replay_cache.py` | 对照无限容量和当前档，筛选满足预算、无写入失败、命中率达标的可部署档。抽样只能声称已测档中的最小值 |
+| 08 选档 | `advisor.py`、`replay_advisor.py`、`recommendation.py`、`ceiling.py`、`replay_cache.py` | 对照无限容量和当前档，筛选满足预算、无写入失败、命中率达标的可部署档。抽样只能声称已测档中的最小值 |
 | 交互与展示 | `editor.py`、`planner.js`、`decision_view.py`、`replay_view.py`、`schedule_view.py` | 切模型或目标要保留负载。编辑配置不触发回放，用户点计算才执行。只改命中目标时复用已有档位，缓存失效时提示重算 |
 
 ## 影响正确性的约定
 
+- **界面**　场景参数从模型选择开始，PC90 快捷选项位于请求负载。保留已有 `/replay/` 直达链接兼容书签。若操作或结果布局有变化，检查 README 的[四张界面截图](docs/images/v1.6.2/)，使用内置合成场景重新截图，避免带入实际请求、账号或机器信息。
+- **并行度**　`catalog_layout.py` 建立状态组，`parallel.py` 从逻辑组生成 `layout.parallel.groups`，`storage.py` 按物理键汇总，`sharded_pool.py` 在发布、查询和驱逐期间展开物理键，`parallel_view.py` 负责展示。`demand.full_keys` 仍是逻辑块数，`allocation.key_count` 和存储读写是分片键数。组内缺一片就不能恢复。新增分片规则需同时检查静态、串行、单 P、两种后端和变长轨迹。
+- **Flash-Next**　TP1 × PP1 也生成并行清单。主 KV 键包含压缩索引，每层索引按 min(TP, 2) 份。36 个 GDN 层交错拆成三组，第 2 层 PLE 单列，PP1 每个检查点 4 × TP 个键。原始索引环不发布。`--no-hbm` 只改变模拟复用，核对过的 AscendStore 分支仍要求引擎开启前缀缓存。非默认量化、MTP、PP 缺层和实际发布成功量需重新核实。
+- **多卡验收**　固定块长 1,792、FP32 递归状态、32 组预热、目标 88% 与单实例时，TP1/2/4 的 MemCache 首档在 PP1 为 205/208/207 GiB，在 PP2 为 207/211/213 GiB。PP2 的建议试配量为 208/216/216 GiB。TP2 × PP2 固定 210 GiB，R66 首块仅剩 3/4 片。Mooncake 的 PP1 首档仍为 193/197/198 GiB。
+- **自动块长**　[BF16 场景](http://127.0.0.1:61120/replay/q38-32-bf16)按普通 BF16 KV、无草稿和单卡卷积加递归状态推算。TP1/2/4 的块长为 896/896/512。TP4 × PP1 预热 32 组，200 GiB 应复用 15,073,280 token，164 GiB 丢 3 条，165 GiB 恢复全部 230 个共享块，试配 168 GiB。用户反馈的实测点仅为 200 G 接近 90%，不能据此把更小容量标成实测。
+- **PP 占位**　`backends.project_pool_layout` 在 HBM 分片完成后才给 MemCache 的 PLE 空阶段补每个 TP rank 一个占位键。占位参与分配和驱逐，不占 HBM。用 `tools/check_flash_next_source.py --check-pp2 --check-auto-block` 核对分支，仓库参数见验证报告。历史 6/8 键结论仅适用于旧选举条件。
+- **选档**　`selected_gib` 与明细保留首个合法达标档。`capacity_overview.recommendation` 才是取整后的建议。先按注册步长检查、回放、验证目标及命中率不回落，受限则保留首档。取整档采样不能依赖目标，以支持只改目标时复用缓存。
 - **分母**　正式输入为 T，HBM 实际复用为 H，外池额外恢复为 E。外池命中率为 E / (T − H)，综合复用率为 (H + E) / T。分母为 0 时单独处理。预热只建缓存，重复探测不能重复计入 E。`--no-hbm` 令 H 为 0，单 P 仍需 HBM 工作空间，保持相同的外池写入及驱逐口径。
-- **检查点**　PC90 表示共享前缀比例。可恢复长度还受完整块和状态检查点约束。Flash-Next 预热前缀有 65 个完整块，单轮最多推进 4 个块，末轮可保留第 65 块的状态。不要假定所有模型每 4,096 个 token 都写状态。见[源码核对](docs/review/qwen38-memcache.md)。
-- **容量**　N 个实例、每实例步长 S，合法总量按 N × S 递增。相同后端与相同可用总量下，两种部署模式共用逻辑池。命中率可能随容量回落，禁止用单调二分或简单向上取整代替复算。例如 MemCache 目标 81.82% 时，194 GiB 达标，196 GiB 失达，四实例要选 200 GiB。判定用未舍入比例。
+- **检查点**　PC90 表示共享前缀比例。可恢复长度还受完整块和状态检查点约束。固定 1,792 块长的 Flash-Next 预热前缀有 65 个完整块，单轮最多推进 4 个块，末轮可保留第 65 块的状态。不要假定所有模型每 4,096 个 token 都写状态。见[源码核对](docs/review/qwen38-memcache.md)。
+- **容量**　N 个实例、每实例步长 S，合法总量按 N × S 递增。相同后端与相同可用总量下，两种部署模式共用逻辑池。命中率可能随容量回落，禁止用单调二分或简单向上取整代替复算。例如 TP1 × PP1 下 MemCache 目标 35% 时，180 GiB 达标，181 GiB 失达，182 GiB 恢复。判定用未舍入比例。
 - **解释范围**　87 个目录型号按 13 类结构估算。单 P 并发使用近似轮次，MemCache 用全局 LRU 近似分片，Mooncake 用轮次近似读租约。尚未覆盖真实分片偏载、碎片、端到端时延与 SSD 分层。静态规划的额外预留与驱逐水位分开。`single_planner.py` 属于历史参考对照路径。
 
 ## 修改后怎样验证
@@ -63,12 +72,15 @@ python run.py replay --model qwen3.8-flash-next --scheduler concurrent --no-hbm 
 ```powershell
 python -B -X utf8 -m unittest -q tests.test_backends tests.test_mooncake_store tests.test_multi_replay
 python -B -X utf8 -m unittest -q
-python -B -X utf8 tools/check_pc90_deployment.py --workers 4
+python -B -X utf8 tools/check_parallel.py --workers 4 --check
+python -B -X utf8 tools/check_flash_next_bf16.py --workers 4 --check
+python -B -X utf8 tools/check_flash_next_bf16.py --workers 4 --order --check
+python -B -X utf8 tools/check_pc90_deployment.py --workers 4 --check
 git diff -- examples/qwen38-pc90/v1.5
 git diff --check
 ```
 
-最后一项 Python 脚本会重写 [curves.csv 和 deployments.csv](examples/qwen38-pc90/v1.5/README.md)，共 1,332 个测点和 396 组部署结果。建议在干净副本运行。改动 06–08 后核实差异产生的首个请求、键或驱逐批次，再决定是否更新基线。若调整页面，另检查切模型保持负载、手动计算、只改目标、不可达提示和当前档明细。
+以上命令只读核对 48 个并行组合、6,336 个候选点和 3,180 个新旧配对测点，另含 BF16 自动块长 24 组、2,844 个测点，以及 1,332 个单卡测点和 396 组部署结果。历史基线保留。若需对照上游函数，见[源码核对命令](docs/review/v1.6.2-pp.md#4-选档与复算)，仅该脚本需要两份 Git 对象和 NumPy。改动 06–08 后核实差异产生的首个请求、键或驱逐批次，再决定是否更新基线。若调整页面，另检查切模型保持负载、手动计算、只改目标、不可达提示、当前档明细和 [PP2 跨阶段查键警示](docs/review/v1.6.2-pp.md)。
 
 ## 校准推荐容量
 

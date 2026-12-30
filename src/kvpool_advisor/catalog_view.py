@@ -56,7 +56,10 @@ def precision_controls(profile, select):
 
 def block_options(profile):
     minimum = 128 if profile.formula in ("deepseek_v4_hybrid", "minimax_msa") else 16
-    return {str(n): str(n) for n in BLOCK_SIZES if n >= minimum}
+    options = {str(n): str(n) for n in BLOCK_SIZES if n >= minimum}
+    if profile.id == "qwen3.8-flash-next":
+        return {"auto": "自动推算 · 普通 BF16 KV", **options}
+    return options
 
 
 def layout_controls(profile, fields, entry, select):
@@ -88,20 +91,38 @@ def catalog_evidence(report):
                      f'<small>{raw:,} B</small></div>')
     options = [f'{name} {escape(model["precision_labels"][key])}' for key, name in
                (("kv", "KV"), ("index", "索引"), ("recurrent", "递归")) if key in model]
-    sizes = f'每 {layout["block_size"]:,} 个 token 合为一个前缀键，含 {layout["block_kv_bytes"]:,} B 主干 KV'
+    parallel = layout.get("parallel")
+    unit = "逻辑前缀块" if parallel else "前缀键"
+    sizes = f'每 {layout["block_size"]:,} 个 token 合为一个{unit}，含 {layout["block_kv_bytes"]:,} B 主干 KV'
     if layout["block_index_bytes"]:
-        sizes += f' 和 {layout["block_index_bytes"]:,} B 索引'
+        if parallel and "index_copies" in parallel["groups"][0]:
+            main = parallel["groups"][0]
+            sizes += f' 和 {main["index_copies"]} × {layout["block_index_bytes"]:,} B 压缩索引'
+        else:
+            sizes += f' 和 {layout["block_index_bytes"]:,} B 索引'
     sizes += "。"
-    for label, size, slots in zip(layout["state_labels"], layout["state_group_bytes"],
-                                  layout["state_slot_widths"]):
+    if parallel:
+        main = parallel["groups"][0]
+        sizes += f'按分片写入 {main["key_count"]} 个键，合计 {main["allocated_bytes"]:,} B（含对齐）。'
+    if layout.get("state_layer_ids"):
+        states = parallel["groups"][1:]
+        gdn = sum(g["allocated_bytes"] for g in states if g["kind"].startswith("gdn_"))
+        ple = next(g["allocated_bytes"] for g in states if g["kind"] == "ple")
+        sizes += (f'每个检查点含 {len(states) - 1} 组 GDN（合计 {gdn:,} B）和独立 PLE 短卷积（{ple:,} B），'
+                  f'共 {sum(g["key_count"] for g in states)} 个对齐后的键。'
+                  '原始索引环和历史 token ID 不进入共享池。')
+    generic_labels = () if layout.get("state_layer_ids") else layout["state_labels"]
+    for i, label in enumerate(generic_labels):
+        size, slots = layout["state_group_bytes"][i], layout["state_slot_widths"][i]
         component = "延续状态" if label == "state" else "滑窗快照"
-        sizes += f"每个保存位置另计一个{component}键，{size:,} B，折合 {slots} 个 HBM 槽。"
+        if parallel:
+            group = parallel["groups"][i + 1]
+            sizes += (f'每个保存位置另计 {group["key_count"]} 个{component}键，含对齐 {group["allocated_bytes"]:,} B。'
+                      f'单卡按 {slots} 个 HBM 等效槽估算。')
+        else:
+            sizes += f"每个保存位置另计一个{component}键，{size:,} B，折合 {slots} 个 HBM 槽。"
     if model.get("window_policy") == "omit":
         sizes += "外池仅保留非滑窗部分，无法据此保证完整恢复。"
-    if layout.get("published_state"):
-        parts = layout["published_state"]
-        sizes += (f'其中 GDN 卷积及递归状态 {parts["gdn"]:,} B，PLE 短卷积 {parts["ple"]:,} B。'
-                  '已排除原始索引环形缓冲和历史 token ID。按同一位置合并估算，未复现物理分组。')
     return f"""<section class="panel block decoder">
       <div class="row"><h2>单请求缓存构成</h2><span class="index">{number(total / 2**20)} MiB</span></div>
       <p>{escape(model['name'])} · {escape(model['description'])} · {report["workload"]["input_len"]:,} 个输入位置</p>

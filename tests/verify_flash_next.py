@@ -37,7 +37,7 @@ def evaluate(job):
     ref = r["reference"]
     assert ref["tokens"] == 16777216
     if accounting == "pool":
-        assert x["layout"]["state_group_bytes"] == [115642368]
+        assert x["layout"]["state_group_bytes"] == [38_486_016] * 3 + [184_320]
         assert ref["peak_bytes"] == x["allocation"]["allocated_bytes"]
         assert r["backend"]["revision"] == "key-quota-v1"
     rows = []
@@ -68,8 +68,8 @@ def main():
                                       ("reference", 128, 4096, 132)):
             for h in (False, True):
                 top = high if g == 32 else 16
-                for lo in range(1, top + 1, 60):
-                    jobs.append((g, name, h, b, budget, lo, min(lo + 59, top)))
+                for lo in range(1, top + 1, 48):
+                    jobs.append((g, name, h, b, budget, lo, min(lo + 47, top)))
     with ProcessPoolExecutor(max_workers=4) as pool:
         rows = [row for batch in pool.map(evaluate, jobs) for row in batch]
     by_case = {}
@@ -82,8 +82,8 @@ def main():
         if selected:
             n = selected["dram_gib"]
             assert n == 1 or not case[n-2]["meets"]
-            if key[:3] == (32, "pool", 128):
-                assert n == 256, (key, n)
+            if key[:2] == (32, "pool"):
+                assert n == {128: 254, 1792: 198}[key[2]], (key, n)
             print(key, n, selected["external_tokens"], selected["external_ceiling"], selected["external_rate"])
         else:
             assert not case[0]["external_ceiling"], (key, "no qualifying point within range", len(case))

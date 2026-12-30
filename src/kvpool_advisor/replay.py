@@ -27,6 +27,7 @@ def _run_one(req: Request, policy: FullPolicy, hbm: HBM, pool: ReplayPool, seen:
     h = local.boundary.end
     pool.promote(policy.candidates(req, h))
     remote = policy.match(req, pool, h, local_full=local.full)
+    gap = policy.partial_gap(req, pool, remote)
     recovered = remote.boundary.end
     cause = remote.reason
     if recovered > h:
@@ -97,6 +98,7 @@ def _run_one(req: Request, policy: FullPolicy, hbm: HBM, pool: ReplayPool, seen:
         "hbm_tokens": h * policy.block_size, "external_tokens": (recovered - h) * policy.block_size,
         "computed_tokens": req.tokens - recovered * policy.block_size,
         "cause": cause, "reason": _CAUSES.get(cause, _CAUSES["unknown"]),
+        **({"partial_shards": gap} if gap else {}),
         "save_points": saved_at,
     }
 

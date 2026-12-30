@@ -9,7 +9,7 @@ from .pool_backend import ReplayPool
 class MemCache(ReplayPool):
     """One asynchronous task, a byte watermark and a key-count eviction quota.
 
-    The scheduler supplies the clock. Model a global LRU of logical keys,
+    The scheduler supplies the clock. Model a global LRU of stored keys,
     approximating the sharded object lists of the metadata service.
     """
 

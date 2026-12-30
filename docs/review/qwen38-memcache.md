@@ -29,7 +29,7 @@
 | GDN | 卷积历史和递归状态按 MambaSpec 管理。恢复机制可能增加第三段。兼容的层按槽位数分组，草稿与主干、不同几何规格分开。只有可恢复且有物理块的保存位置才有机会写出。[形状与精度分支](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/model.py#L408-L436) |
 | PLE | 有独立[短卷积状态](https://github.com/vllm-project/vllm/blob/e87f2af7a56295e0ada7df45ca9ef681f033bc83/vllm/models/qwen4_exp/amd/ple_layer.py#L515-L529)。[共享页对齐时排除 PLE](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/model.py#L432-L436)不能证明它一律不写外池。需核对运行时分组、注册段与保存掩码。整张 embedding 表不属于这些状态。 |
 
-**块大小也受模型约束。** 对普通 QSA，Ascend 要求块长是 128 的倍数，并至少能在单层 K/V 页中放下该 rank 最大的 SSM 状态。以 TP1、PCP1、BF16 KV、FP32 SSM、无额外恢复或草稿的普通规格为例，单层 SSM 为 `48 × 128 × 128 × 4 = 3,145,728 B`，KV 每 token 为 `2 × (256 + 256) × 2 = 2,048 B`。这一项检查要求至少 1,536 token。128 只是对齐单位。INT8 C8 和 QSAMXFP4 有专门分支。此处仅说明普通规格的一项下限，950DT 量化示例应按第 1 节独立核算。[状态形状](https://github.com/vllm-project/vllm/blob/e87f2af7a56295e0ada7df45ca9ef681f033bc83/vllm/model_executor/layers/mamba/mamba_utils.py#L275-L299) [对齐单位](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/gbsa_union.py#L17) [检查及例外](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/cache_config.py#L467-L484)
+**块大小也受模型约束。** 对普通 QSA，Ascend 要求块长是 128 的倍数，并至少能在单层 K/V 页中放下该 rank 最大的 SSM 状态。以 TP1、PCP1、BF16 KV、FP32 SSM、无额外恢复或草稿的普通规格为例，单层 SSM 为 `48 × 128 × 128 × 4 = 3,145,728 B`，KV 每 token 为 `2 × (256 + 256) × 2 = 2,048 B`。只看 SSM 需 1,536 token。实际自动对齐还包括卷积的 61,440 B，因此本例为 1,664 token。128 是对齐单位。详见[混合页与 BF16 参数复核](v1.6.2-pp.md)。INT8 C8 和 QSAMXFP4 有专门分支。此处仅说明普通规格的一项下限，950DT 量化示例应按第 1 节独立核算。[状态形状](https://github.com/vllm-project/vllm/blob/e87f2af7a56295e0ada7df45ca9ef681f033bc83/vllm/model_executor/layers/mamba/mamba_utils.py#L275-L299) [对齐单位](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/gbsa_union.py#L17) [检查及例外](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/cache_config.py#L467-L484)
 
 ## 3. 从请求到已提交的 key
 
@@ -68,7 +68,7 @@
 
 解码器单请求总量仍保留目录统计。外池检查点只计入拟发布张量。普通 TP1、无草稿、BF16 卷积、FP32 递归状态下，GDN 为 `36 × (61,440 + 3,145,728) = 115,458,048 B`，PLE 短卷积为 `2,560 × 4 × (4−1) × 3 × 2 = 184,320 B`。合计 **115,642,368 B**，已经按 4 KiB 对齐。移除 12,384 B 原始索引暂存估值和 16 B 历史 token ID。后者由[请求维护的历史 token](https://github.com/vllm-project/vllm-ascend/blob/5e44f8872cc5ea4eac8793e7fad73b32e8585a3a/vllm_ascend/models/qwen4_exp/model_state.py#L190-L216)提供。[PLE 卷积形状](https://github.com/vllm-project/vllm/blob/e87f2af7a56295e0ada7df45ca9ef681f033bc83/vllm/models/qwen4_exp/amd/ple_layer.py#L443-L453) [状态尺寸](https://github.com/vllm-project/vllm/blob/e87f2af7a56295e0ada7df45ca9ef681f033bc83/vllm/model_executor/layers/mamba/mamba_utils.py#L252-L299)
 
-工具仍将同一位置的状态合并为一个逻辑键。物理 key 的个数、分段和填充需要运行时确认。上述逻辑对照下，1 组整批净量更新为 100.773 GiB，32 组为 280.516 GiB。见[逐档实算和两种块长的敏感性](qwen38-pc90.md)。
+上述历史对照合并了同一位置的状态，1 组整批净量为 100.773 GiB，32 组为 280.516 GiB。见[两种块长的历史对照](qwen38-pc90.md)。V1.6.1 在 PP1、无草稿、align 的普通 BF16 路径中，按三个 GDN 组和一个 PLE 组分别写入。每个有效端点的状态键数为 4 × TP，每个完整块的压缩索引随主 KV 保存 min(TP, 2) 份。见[物理键、源码验证及容量变化](v1.6.1-flash-next.md)。
 
 ## 6. 怎样与实机对账
 

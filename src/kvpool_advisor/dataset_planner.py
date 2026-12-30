@@ -58,6 +58,9 @@ def check_catalog_rows(scenario, deployment, layout, trace, replaying):
     lengths = {row.tokens for row in trace}
     lengths.remove(max(lengths))
     for length in lengths:
-        _, other, _ = resolve_layout(scenario, dict(deployment), {"input_len": length}, replaying)
+        model, other, _ = resolve_layout(scenario, dict(deployment), {"input_len": length}, replaying)
+        if "parallel" in layout:
+            from .backends import project_pool_layout
+            project_pool_layout(other, model, deployment, scenario)
         if layout != other:
             raise ValueError("该变长轨迹所需的快照大小或索引工作空间随请求变化，请使用等长输入轨迹或合成负载")

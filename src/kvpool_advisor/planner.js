@@ -197,15 +197,32 @@
   }
   const layoutHint = form.querySelector("[data-deploy-hint]");
   function describeLayout() {
+    const tp = Number(field("tp").value);
+    const pp = Number(field("pp").value);
+    const positive = [tp, pp].every(n => Number.isSafeInteger(n) && n > 0);
+    const description = form.querySelector("[data-parallel-hint]");
+    description.textContent = !positive ? "TP 和 PP 均需填写正整数。" : tp * pp > 1 ?
+      "单个 P 使用 " + (tp * pp) + " 张卡。HBM 按单卡填写，外池贡献实例数独立设置。" :
+      "TP 拆分每层的张量，PP 拆分模型层。外池贡献实例数独立设置。";
     if (!layoutHint) return;
-    const size = Number(field("block_size").value);
     const budget = field("chunk_budget").value;
-    const min = JSON.parse(layoutHint.dataset.minimum)[field("recurrent").value];
-    const invalid = field("kv_dtype").value === "bf16_fp16" && (size < min || size % 128 !== 0);
+    const min = JSON.parse(layoutHint.dataset.minimum)[tp]?.[field("recurrent").value];
+    const auto = field("block_size").value === "auto";
+    const ordinary = field("kv_dtype").value === "bf16_fp16";
+    const size = auto ? min : Number(field("block_size").value);
+    if (positive && min == null) description.textContent = "当前模型的注意力头无法按此 TP 均分，请调整 TP。";
+    const invalid = auto ? !ordinary || !min : ordinary && (size < min || size % 128 !== 0);
     layoutHint.classList.toggle("invalid", invalid);
-    layoutHint.querySelector("[data-deploy-info]").textContent =
-      "块长 " + numberLabel(String(size)) + " · 每轮预算 " + numberLabel(budget) + " token" +
-      (invalid ? "。此配置须至少 " + numberLabel(String(min)) + " token 且按 128 对齐，仅供算法对照。" : "");
+    const summary = layoutHint.querySelector("[data-deploy-info]");
+    if (auto && invalid) {
+      summary.textContent = !ordinary ? "此 KV 精度无法自动推算块长，请填引擎实际生效值。" : "自动推算需要有效的 TP。";
+    } else {
+      summary.textContent = (auto ? "推算块长 " : "块长 ") + numberLabel(String(size)) +
+        " · 每轮预算 " + numberLabel(budget) + " token" +
+        (invalid ? "。此配置须至少 " + numberLabel(String(min)) + " token 且按 128 对齐，仅供算法对照。" :
+          auto ? "。按无草稿、普通 KV 与 GDN 页对齐推算，以引擎日志为准。" :
+          ordinary ? "。启动未填 --block-size 时，可选自动推算。" : "");
+    }
     layoutHint.querySelector("button").hidden = !invalid;
   }
   layoutHint?.querySelector("button").addEventListener("click", () => {
@@ -369,7 +386,7 @@
     describeLayout();
     if (["max_gib", "min_gib", "grid_mode"].includes(event.target.name)) exampleZoom = false;
     if (exampleZoom && (load.contains(event.target) ||
-        ["scheduler", "block_size", "chunk_budget", "step_budget", "kv_dtype", "index", "recurrent",
+        ["scheduler", "tp", "pp", "block_size", "chunk_budget", "step_budget", "kv_dtype", "index", "recurrent",
          "mode", "high_pct", "low_pct", "mooncake_eviction_pct", "step_gib", "backend", "services"].includes(event.target.name))) resetRange();
     describeRange();
     if (load.contains(event.target)) describeLoad();

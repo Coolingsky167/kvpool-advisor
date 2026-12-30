@@ -22,6 +22,20 @@ def scenario(ref, model="deepseek-r1", block=512):
 
 
 class DatasetPlannerTests(TestCase):
+    def test_shards_are_applied_consistently_to_variable_length_recordings(self):
+        data = scenario(self.recording(), "qwen3.8-flash-next")
+        data["deployment"].update(tp=2, pp=2)
+        data["policy"] = {"mode": "dense"}
+        for backend in ("memcache", "mooncake"):
+            with self.subTest(backend=backend):
+                result = plan(dict(data, replay=dict(accounting="pool", backend=backend, hbm_enabled=False, max_gib=1)))
+                self.assertEqual(result["demand"]["full_keys"], 2)
+                parallel = result["layout"]["parallel"]
+                self.assertEqual(parallel["groups"][0]["key_count"], 4)
+                self.assertEqual(parallel["groups"][-1]["key_count"], 4 if backend == "memcache" else 2)
+                self.assertEqual(result["replay"]["current"]["tokens"], 2563)
+                self.assertEqual("placeholder_bytes" in result["replay"]["reference"], backend == "memcache")
+
     def recording(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

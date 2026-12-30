@@ -1,6 +1,6 @@
 """Verify shared-pool deployment recommendations via the public Python planner.
 
-Run from the repository with python -B tools/check_pc90_deployment.py --workers 4.
+Run with python -B tools/check_pc90_deployment.py --workers 4 --check.
 Each backend starts with a complete 1-GiB sweep for each original PC90 input.
 Deployment variants then rerun the region spanning all predicted first hits,
 plus their current capacities. All goals after the first use cache_only=True.
@@ -14,16 +14,18 @@ from copy import deepcopy
 import csv
 from fractions import Fraction
 import json
+from math import ceil
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from kvpool_advisor.backends import get_backend
 from kvpool_advisor.planner import plan
 from kvpool_advisor.replay_cache import ReplayCache
 
 DATA = ROOT / "examples" / "qwen38-pc90"
-OUT = DATA / "v1.5"
+OUT = DATA / "v1.6.1"
 TOKENS = 128 * 131072
 COUNTERS = ("external_tokens", "reads", "writes", "evictions", "failures", "steps", "probes")
 
@@ -40,16 +42,17 @@ def counters(point):
     return result
 
 
-def check_legacy(groups, warm, points):
-    with (DATA / "concurrent.csv").open(encoding="utf-8-sig", newline="") as stream:
-        baseline = {int(row["dram_gib"]): row for row in csv.DictReader(stream)
-                    if row["scheduler"] == "concurrent" and int(row["prefix_num"]) == groups
-                    and row["prefix_test"] == str(warm)}
-    check(list(points), list(baseline), ("V1.3 grid", groups, warm))
+def check_parallel(key, initial, points):
+    with (DATA / "v1.6.1-parallel.csv").open(encoding="utf-8-sig", newline="") as stream:
+        row, = [r for r in csv.DictReader(stream) if (r["backend"], int(r["groups"]),
+                r["warm"] == "True") == key and r["tp"] == r["pp"] == "1"]
+    check(initial["reference"]["peak_bytes"], int(row["reference_bytes"]), key)
+    check(initial["reference"]["external_tokens"], int(row["reference_hits"]), key)
+    check(initial["current"]["external_tokens"], int(row["hits_128"]), key)
+    check(first(points, 1, 88), int(row["first_gib"]) if row["first_gib"] else None, key)
     for gib, point in points.items():
-        actual = counters(point)
-        check(actual, {key: int(baseline[gib][key]) for key in actual}, ("V1.3", groups, warm, gib))
-        check(str(point["feasible"]), baseline[gib]["feasible"], ("V1.3 feasible", groups, warm, gib))
+        if row.get(f"hits_{gib}"):
+            check(point["external_tokens"], int(row[f"hits_{gib}"]), (*key, gib))
 
 
 def first(points, n, goal):
@@ -83,16 +86,26 @@ def verify_case(task):
     opts.update(backend=backend, external_target_pct=88)
     if backend == "mooncake":
         opts.pop("low_pct")
+    # Keep exact scans below the planner's per-report work limit. Recompute the
+    # no-eviction bound from the unbounded pass, not the historical CSV.
+    opts.update(min_gib=1, max_gib=1)
     initial = plan(scenario)["replay"]
-    check(initial["sampled"], False, key)
-    points = {p["gib"]: p for p in initial["points"]}
-    check(list(points), list(range(1, len(points) + 1)), key)
-    if backend == "memcache":
-        check_legacy(groups, warm, points)
+    sufficient = get_backend(backend).no_eviction_bytes(initial["reference"]["peak_bytes"], opts)
+    last = ceil(Fraction(sufficient, 2**30))
+    points = {}
+    for start in range(1, last + 1, 64):
+        opts.update(min_gib=start, max_gib=min(start + 63, last))
+        sweep = plan(scenario)["replay"]
+        check(sweep["sampled"], False, key)
+        window = {p["gib"]: p for p in sweep["points"]}
+        check(sweep["selected_gib"], first(window, 1, 88), (*key, start))
+        points.update(window)
+    check(list(points), list(range(1, last + 1)), key)
+    check_parallel(key, initial, points)
     for gib, point in points.items():
         check((point["tokens"], point["hbm_tokens"], point["computed_tokens"] + point["external_tokens"]),
               (TOKENS, 0, TOKENS), (key, gib))
-    check(initial["selected_gib"], first(points, 1, 88), key)
+    check(points[last]["external_tokens"], initial["reference"]["external_tokens"], key)
     goals = (88, 90) if groups == 1 else (88, 81.82, 85, 88.87, 90) if warm else (88, 65)
     expected = {(n, goal): first(points, n, goal) for n in range(1, 5) for goal in goals}
     hits = [gib for gib in expected.values() if gib is not None]
@@ -159,6 +172,9 @@ def verify_case(task):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=4, choices=range(1, 9))
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("--check", action="store_true", help="Compare the versioned CSVs without writing")
+    destination.add_argument("--output", type=Path, help="Write both CSVs to this directory")
     args = parser.parse_args()
     samples = json.loads((DATA / "concurrent.json").read_text(encoding="utf-8-sig"))
     check(sorted((s["workload"]["prefix_num"], s["workload"]["prefix_test"]) for s in samples),
@@ -166,14 +182,22 @@ def main():
     tasks = [(backend, s) for backend in ("memcache", "mooncake") for s in samples]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         verified = list(pool.map(verify_case, tasks))
-    OUT.mkdir(exist_ok=True)
+    if args.output:
+        args.output.mkdir(parents=True, exist_ok=True)
     for i, name in enumerate(("curves.csv", "deployments.csv")):
         rows = [row for task in verified for row in task[i]]
-        with (OUT / name).open("w", encoding="utf-8-sig", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
-        print(OUT / name, len(rows))
+        if args.output:
+            with (args.output / name).open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+                writer.writeheader()
+                writer.writerows(rows)
+        else:
+            with (OUT / name).open(encoding="utf-8-sig", newline="") as stream:
+                baseline = list(csv.DictReader(stream))
+            check(len(rows), len(baseline), name)
+            for line, (row, expected) in enumerate(zip(rows, baseline), 2):
+                check({k: "" if v is None else str(v) for k, v in row.items()}, expected, (name, line))
+        print((args.output or OUT) / name, len(rows))
 
 
 if __name__ == "__main__":

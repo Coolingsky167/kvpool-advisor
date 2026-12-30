@@ -199,8 +199,13 @@
         }
         text += "。";
       }
+      const gap = row.partial_shards;
+      if (gap) {
+        text += " 第 " + gap.block + " 块的" + (gap.group ? "状态" : "前缀") +
+          "仅 " + gap.ready + "/" + gap.total + " 片可读，无法完整恢复。";
+      }
       message.textContent = text;
-      $(".sc-result").classList.toggle("sc-warning", row.lost_step != null);
+      $(".sc-result").classList.toggle("sc-warning", row.lost_step != null || Boolean(gap));
       $("[data-sc-counts]").textContent = "查询 " + fmt(row.probes) + " 次 · HBM 复用 " +
         fmt(row.hbm_tokens) + " · 外池复用 " + fmt(row.external_tokens) + " · 计算 " +
         fmt(row.computed_tokens) + " token" + (phase === "W" ? "（预热不计分）" : "");

@@ -1,4 +1,4 @@
-"""04: equal-page hybrid layout for an unsharded, single-writer cache."""
+"""04: logical payloads and equal-page geometry of the native model presets."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def _state_widths(full: int, state: int) -> list[int]:
 
 
 def build_layout(model: dict, deployment: dict) -> dict:
-    """Combine a parsed model and deployment into a single-rank CacheLayout.
+    """Build the logical CacheLayout before projecting it onto pipeline stages.
 
     Logical key bytes exclude state padding and missing layer slots.
     The shared device pool is sized by the widest group of physical pages.
@@ -46,7 +46,16 @@ def build_layout(model: dict, deployment: dict) -> dict:
     # block_alignment is the effective common kernel/checkpoint alignment.
     # Without GDN it is simply the configured Full block length.
     alignment = deployment["block_alignment"]
-    block_size = alignment * max(1, _ceil_div(state, alignment * full_unit))
+    tp = deployment["tp"]
+    if tp > 1:
+        from .parallel import validate_heads
+        validate_heads(tp, model["query_heads"], model["kv_heads"],
+                       linear["value_heads"] if linear else None,
+                       linear["key_heads"] if linear else None)
+    # KV heads can replicate after TP exceeds the head count. GDN continues
+    # to shrink per rank; use local bytes for page alignment, global for KV.
+    writers = min(tp, model["kv_heads"])
+    block_size = alignment * max(1, _ceil_div(state // tp, alignment * (full_unit // writers)))
     page = block_size * full_unit
     return {
         "block_size": block_size,
@@ -59,7 +68,7 @@ def build_layout(model: dict, deployment: dict) -> dict:
         "slot_bytes": max(widths) * page,
         "group_widths": widths,
         "page_bytes": page,
-        "state_padding_bytes": page - state if linear else 0,
+        "state_padding_bytes": page // writers - state // tp if linear else 0,
         "conv_layer_bytes": conv,
         "recurrent_layer_bytes": recurrent,
     }

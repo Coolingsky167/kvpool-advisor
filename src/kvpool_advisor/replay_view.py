@@ -6,6 +6,7 @@ from .capacity_view import grouped, number, trace_note, trace_source, workload_s
 from .planner import MODES
 from .ceiling import pct as _pct
 from .decision_view import decision
+from .parallel_view import parallel_panel
 from .schedule_view import render_schedule
 
 _GIB = 1 << 30
@@ -90,11 +91,9 @@ def _pool_summary(report, model, p, interactive):
                         f'串行 {_pct(old["external_rate"])}　单 P {_pct(current["external_rate"])}'
                         f'　<span>正式驱逐 {old["evictions"]:,} → {current["evictions"]:,} 键</span></p>')
     split = f'HBM 复用 {p["hbm_tokens"]:,}，外池额外复用' if local else "HBM 跨请求复用已关闭，外池复用"
-    caveat = ""
-    if report["model"].get("id") == "qwen3.8-flash-next":
-        caveat = '<p>按逻辑缓存组统计，未拆分物理分片。实际状态写入间隔需结合部署校准。</p>'
     return f"""<article class="card panel rp-panel">
       {decision(report, interactive)}
+      {parallel_panel(report)}
       <details class="rp-audit dv-details"><summary>查看回放明细 · {_gib(p["gib"])} · 请求、净量与读写</summary>
       {workload_summary(report)}
       <div class="rp-kpis">{cards}</div>{caution}
@@ -103,7 +102,7 @@ def _pool_summary(report, model, p, interactive):
         {_pct(p["external_share"])}），需计算 {p["computed_tokens"]:,}。</p>
       <p>计分期间外池读取 {p["reads"]:,} 键，写入 {p["writes"]:,} 键，驱逐 {p["evictions"]:,} 键，
         写入失败 {p["failures"]:,} 次，全程峰值占用 {p["peak_bytes"]/_GIB:,.3f} GiB。</p>
-      {caveat}</details></article>"""
+        </details></article>"""
 
 
 def _metrics(r, p):
@@ -179,6 +178,9 @@ def _curve(r):
         labels.append(f'<span style="top:{25*i}%">{ceiling*(1-i/4):.0%}</span>')
     limit = r["ceiling"]
     overview = r.get("capacity_overview", {})
+    recommendation = overview.get("recommendation")
+    suggested = (recommendation["gib"] if recommendation and
+                 recommendation["gib"] != recommendation["first_gib"] else None)
     marked, marker_label = r["trace_gib"], "当前"
     if overview.get("layout_ok", True):
         if r["selected_gib"] is not None:
@@ -213,7 +215,10 @@ def _curve(r):
         if p["gib"] == marked:
             paths.append(f'<path d="M{pos:.3f} 0V160" class="rp-mark"/>')
             legend.append(f'<b>{marker_label} {_gib(marked)}</b>')
-        if len(points) <= 32 or p["gib"] == marked:
+        if p["gib"] == suggested:
+            paths.append(f'<path d="M{pos:.3f} 0V160" class="rp-mark rp-try"/>')
+            legend.append(f'<b class="rp-try-label">建议试配 {_gib(suggested)}</b>')
+        if len(points) <= 32 or p["gib"] in (marked, suggested):
             for key, _, color, _ in series:
                 if p[key] is not None:
                     paths.append(f'<circle class="rp-{color}" cx="{pos:.3f}" cy="{y(p[key]):.4f}" r="4"/>')
@@ -251,6 +256,7 @@ def _curve(r):
 
 def _audit(r):
     single = is_reference(r)
+    rec = r.get("capacity_overview", {}).get("recommendation")
 
     def row(p, name):
         chosen = p["gib"] is not None and p["gib"] == r["selected_gib"]
@@ -272,6 +278,11 @@ def _audit(r):
             status = "写入失败" if p["failures"] else "固定占用超过高水位"
         else:
             status = {True: "达标", False: "未达标", None: "—"}[p["meets"]]
+            if rec and rec["gib"] != rec["first_gib"]:
+                if p["gib"] == rec["gib"]:
+                    status, chosen = "建议试配", True
+                elif p["gib"] == rec["first_gib"]:
+                    status = "达标首档" if p["meets"] else "最高命中首档"
         delta = f'{p["delta_tokens"]:+,}' if p.get("delta_tokens") is not None else "—"
         if single:
             local = f'<td>{_pct(p["hbm_rate"])}</td><td>{_pct(p["reuse_rate"])}</td>' if uses_hbm(r) else ""
@@ -331,6 +342,10 @@ def _scan(report, interactive=False):
     selected = r["selected_gib"]
     refine = ""
     if applicable and selected is not None:
+        rec = r.get("capacity_overview", {}).get("recommendation")
+        if rec and rec["gib"] != selected:
+            text += (f' 建议配置 <b>{_gib(rec["gib"])}</b>，外池命中率 {_pct(rec["external_rate"])}。'
+                     f'下方按首个达标档 <b>{_gib(selected)}</b> 对比相邻容量并展示调度过程。')
         points = [point for point in r["points"] if point.get("aligned", True)]
         idx = next(i for i, p in enumerate(points) if p["gib"] == selected)
         if (interactive and report["source"] == "catalog" and r.get("sampled") and idx and
@@ -431,7 +446,11 @@ def _request_table(rows, hybrid, show_groups, detailed=False):
             counts = (f'<td>{item["reads"]:,}</td><td>{item["writes"]:,}</td><td>{item["evictions"]:,}</td>'
                       f'<td>{item["failures"]:,}</td><td>{item["used_bytes"]/_GIB:,.3f}</td>')
         group = f' · 组 {escape(str(item["group"]))}' if show_groups else ""
-        return f"""<tr><th>R{item['request']}{group}</th><td>{escape(item['reason'])}</td>
+        reason = escape(item["reason"])
+        if gap := item.get("partial_shards"):
+            kind = "前缀" if not gap["group"] else "状态"
+            reason += f'<br>第 {gap["block"]} 块{kind}仅 {gap["ready"]}/{gap["total"]} 片可读'
+        return f"""<tr><th>R{item['request']}{group}</th><td>{reason}</td>
           <td>{item['hbm_tokens']:,}</td><td>{item['external_tokens']:,}</td>
           <td>{item['computed_tokens']:,}</td>{state_cells}{counts}</tr>"""
 
@@ -505,7 +524,7 @@ def _conditions(report):
     if trace_source(report) != "synthetic":
         demand = report["demand"]
         workload = (f'{trace_note(report)}块长 {layout["block_size"]:,} token。'
-                    f'整批 {demand["no_sharing_full_keys"]:,} 个完整块，去重后保留 {demand["full_keys"]:,} 个前缀键。')
+                    f'整批 {demand["no_sharing_full_keys"]:,} 个完整块，去重后保留 {demand["full_keys"]:,} 个前缀块。')
     else:
         workload = (f'每条输入 {load["input_len"]:,} token，块长 {layout["block_size"]:,}，'
                     f'同组共享 {report["demand"]["shared_blocks"]:,} 个完整块。')
@@ -528,7 +547,7 @@ def _conditions(report):
     if layout["state_group_bytes"]:
         policy = report["policy"]
         gap = f'，假设分块预算 {policy["chunk_budget"]:,} token' if policy.get("mode") == "fixed" else ""
-        notes.insert(2, f'检查点按{MODES[policy["mode"]]}模拟{gap}。保存位置按块编号展示，实际写入间隔需校准。')
+        notes.append(f'检查点按{MODES[policy["mode"]]}模拟{gap}。保存位置按块编号展示，实际写入间隔需校准。')
     if s.get("backend") == "mooncake":
         notes[2] = f'每档独立冷起。Mooncake Store 高水位为 {number(s["high_pct"])}%。'
         notes.extend(report["assumptions"][3:])

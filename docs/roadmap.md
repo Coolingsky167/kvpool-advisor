@@ -4,9 +4,9 @@
 
 **要解决的决策**　给定模型、启动参数、HBM 的 KV 预算和一组 AISBench 请求，在满足复用目标的前提下，Memcache 最少需要多少 DRAM？启用 SSD 后，哪些容量组合能让外池成功提供的 KV 中，80% 来自 DRAM，20% 来自 SSD？
 
-**实现进度**　[V1.0](usage.md) 已实现纯 DRAM 整批保留的离线试配。[V1.1](replay.md) 已实现单实例顺序回放和逐档选取。[V1.2](model-catalog.md) 增加 87 个目录型号，详见[本地验收](review/v1.2-validation.md)。[V1.3](review/v1.3-memcache.md) 已在单 P 并发和串行回放中验证 MemCache 驱逐策略的调整。结果均为离线模拟，尚无 A5 实机压测值。
+**实现进度**　[V1.0](usage.md) 已实现纯 DRAM 整批保留的离线试配。[V1.1](replay.md) 已实现单实例顺序回放和逐档选取。[V1.2](model-catalog.md) 增加 87 个目录型号，详见[本地验收](review/v1.2-validation.md)。[V1.3](review/v1.3-memcache.md) 已在单 P 并发和串行回放中验证 MemCache 驱逐策略的调整。仓库基线为离线模拟，尚未完成 A5 实机校准。
 
-**当前版本**　V1.4 多实例容量换算和 V1.5 Mooncake Store 已完成[双后端离线验收](review/v1.5-deployment.md)。各模块代码入口、复算命令和已知限制见[开发交接](../AGENTS.md)。
+**当前版本**　V1.6.2 已完成 [MemCache 空阶段占位、块长与选档核对](review/v1.6.2-pp.md)。[两组 PC90 复算](../examples/qwen38-pc90/v1.6.2/README.md)区分实机反馈和离线试配。保留 [V1.6.1 写入分组](review/v1.6.1-flash-next.md)和[双后端与多实例基线](../examples/qwen38-pc90/v1.6.1/README.md)。各模块代码入口、复算命令和已知限制见[开发交接](../AGENTS.md)。
 
 ## A5 实机校准计划
 
@@ -28,6 +28,9 @@
 | **V1.3　MemCache 驱逐** | 驱逐对命中率和容量左边界有多大影响？ | 单 P 并发和串行回放共用后端驱逐逻辑 | [Qwen3.8-Flash-Next 四组 PC90 基线](review/v1.3-memcache.md) |
 | **V1.4　多实例容量换算** | 同一共享池总共要配多少，每个贡献实例配多少？ | 区分 standalone 与 in_process，按实际贡献实例数和注册步长选档，校验预算 | [多实例验收](review/v1.5-deployment.md)覆盖单实例兼容、同总量对照、取整后失达及资源上限 |
 | **V1.5　Mooncake Store** | 更换后端后，驱逐与容量建议如何变化？ | 支持独立 Holder 和进程内贡献内存，按高水位、基础驱逐比例和轮次近似租约 | [双后端与多实例 PC90 回归](review/v1.5-deployment.md) |
+| **V1.6　TP 与 PP** | 一个 P 多卡时如何估算外池总量？ | 按写入者与阶段分片，逐键驱逐，完整恢复，单卡预算折算 | [五种并行组合、双后端、两组 PC90 与预热开关](review/v1.6-parallel.md) |
+| **V1.6.1　Flash-Next 状态分组** | 各写入者向 MemCache 保存哪些状态和索引？ | GDN 交错分组、PLE 单列、压缩索引随主 KV，核对拷贝与查键 | [新旧对比与达标边界](review/v1.6.1-flash-next.md) |
+| **V1.6.2　空组占位与自动块长** | 空阶段如何计费，已知 SSM 精度时怎样估算有效块长？ | 分离真实状态与占位、按单卡混合页对齐、复测取整容量 | [两组 PC90 与 TP/PP 组合](review/v1.6.2-pp.md) |
 | **V2　DRAM + SSD 正向评估** | 给定一组容量，外池命中来自哪里？ | 加入刷盘、DRAM 淘汰、SSD 淘汰、回温与来源追踪 | 同一请求能跨介质恢复。分开报告有效来源占比、介质峰值、回温量及刷盘量 |
 | **V3　按目标联合反推** | 测试要求 80/20，如何配置两个介质？ | 在 DRAM 与 SSD 合法档位中联合搜索，筛选外池复用、来源占比、资源和成本约束 | 给出达标组合和偏差。无解时列最接近的候选、未满足条件和原因 |
 

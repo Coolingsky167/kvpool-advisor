@@ -102,7 +102,7 @@ class FlashPC90Tests(TestCase):
                     if enabled:
                         w = ref["warmup"]
                         self.assertEqual((w["requests"], w["tokens"], w["writes"]),
-                                         (groups, groups * 117964, groups * (65 + 17)))
+                                         (groups, groups * 117964, groups * (65 + 17 * 4)))
                         self.assertEqual(rows[0]["save_points"], [69, 73])
                         self.assertEqual(ref["peak_bytes"], w["used_bytes"] + ref["write_bytes"])
                     else:
@@ -111,7 +111,7 @@ class FlashPC90Tests(TestCase):
 
     def test_capacity_steps_bracketing_the_full_hit_rate(self):
         # Adjacent integer-GiB samples from the four exhaustive scans.
-        for groups, enabled, gib in ((1, False, 6), (1, True, 6), (32, False, 206), (32, True, 204)):
+        for groups, enabled, gib in ((1, False, 6), (1, True, 6), (32, False, 204), (32, True, 203)):
             with self.subTest(groups=groups, enabled=enabled):
                 scenario = flash(groups, enabled, gib=gib)
                 hits, blocks = (128, 65) if enabled else (128 - groups, 64)

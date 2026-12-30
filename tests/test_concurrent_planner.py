@@ -89,11 +89,11 @@ class ConcurrentPlannerTests(TestCase):
 
     def test_nonmonotonic_window_and_read_only_retarget(self):
         cache = ReplayCache()
-        item = case(min_gib="192", max_gib="205")
+        item = case(min_gib="180", max_gib="205")
         plan(item, replay_cache=cache)
         with patch("kvpool_advisor.concurrent.run_concurrent", side_effect=AssertionError("new sweep")), \
                 patch("kvpool_advisor.replay_planner.run_trace", side_effect=AssertionError("serial")):
-            for goal, expected, steady in [(81.82, 194, 197), (85, 200, 200),
+            for goal, expected, steady in [(35, 180, 182), (81.82, 195, 195), (85, 198, 198),
                                            (88.8671875, 205, 205), (88.87, None, None)]:
                 item["replay"]["external_target_pct"] = goal
                 r = plan(item, replay_cache=cache, cache_only=True)["replay"]

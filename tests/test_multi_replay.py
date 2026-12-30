@@ -52,8 +52,8 @@ class MultiReplayTests(TestCase):
                 self.assertEqual(r["ceiling"]["first_reference_gib"], expected)
                 if n != 3:
                     self.assertEqual((current["gib"], current["external_tokens"]), (128, 0))
-                    self.assertEqual(current["evictions"], 11693)
-                    self.assertEqual(current["serial"]["evictions"], 11687)
+                    self.assertEqual(current["evictions"], 18959)
+                    self.assertEqual(current["serial"]["evictions"], 18957)
 
     def test_only_contributors_count_independent_of_mode(self):
         for scheduler in ("serial", "concurrent"):
@@ -67,14 +67,20 @@ class MultiReplayTests(TestCase):
             self.assertEqual(a["distribution"]["reference_first_gib"], 6)
 
     def test_rounded_point_must_itself_pass_and_trace_must_follow(self):
-        cache, item = ReplayCache(), flash()
+        cache, item = ReplayCache(), flash(min_gib=186, max_gib=216)
+        # 186 GiB 可达 44%，四实例可注册的 188 GiB 会失达，需实算 192 GiB。
+        item["deployment"].update(tp=2, pp=2)
         r = plan(item, replay_cache=cache)["replay"]
         self.assertEqual((r["distribution"]["extra_each_gib"], r["distribution"]["extra_total_gib"]),
-                         (20, 80))
+                         (21, 84))
+        rec = r["capacity_overview"]["recommendation"]
+        self.assertEqual((rec["first_gib"], rec["gib"], rec["each_gib"]), (212, 216, 54))
+        self.assertEqual((rec["extra_each_gib"], rec["extra_total_gib"]), (22, 88))
         with patch("kvpool_advisor.concurrent.run_concurrent", side_effect=AssertionError("new run")), \
                 patch("kvpool_advisor.replay_planner.run_trace", side_effect=AssertionError("serial")):
-            for target, reference, selected, focus in ((81.82, 194, 200, 200), (85, 200, 200, 200),
-                                                       (88.87, None, None, 208), (None, None, None, 208)):
+            for target, reference, selected, focus in ((44, 186, 192, 192), (81.82, 203, 204, 204),
+                                                       (85, 204, 204, 204), (88.87, None, None, 212),
+                                                       (None, None, None, 212)):
                 item["replay"]["external_target_pct"] = target
                 r = plan(item, replay_cache=cache, cache_only=True)["replay"]
                 self.assertEqual(r["distribution"]["reference_first_gib"], reference)
@@ -82,9 +88,12 @@ class MultiReplayTests(TestCase):
                 self.assertEqual(r["trace_gib"], selected or 128)
                 self.assertEqual(r["capacity_overview"]["focus_each_gib"], focus // 4)
                 points = {p["gib"]: p for p in [*r["points"], r["current"]]}
-                self.assertFalse(points[194]["aligned"])
-                self.assertTrue(points[196]["legal"])
-                self.assertFalse(points[196]["meets"])
+                self.assertFalse(points[186]["aligned"])
+                self.assertTrue(points[188]["legal"])
+                self.assertFalse(points[188]["meets"])
+                if target == 44:
+                    self.assertTrue(points[186]["reference_meets"])
+                    self.assertGreater(points[186]["external_rate"], points[188]["external_rate"])
                 self.assertEqual(sum(row["external_tokens"] for row in r["trace"]),
                                  points[r["trace_gib"]]["external_tokens"])
                 if target == 88.87:
@@ -96,7 +105,7 @@ class MultiReplayTests(TestCase):
     def test_recommended_rate_is_from_registered_total(self):
         r = plan(flash(3, min_gib=199, max_gib=202, external_target_pct=85))["replay"]
         p = {p["gib"]: p for p in r["points"]}
-        self.assertEqual(r["distribution"]["reference_first_gib"], 200)
+        self.assertEqual(r["distribution"]["reference_first_gib"], 199)
         self.assertEqual((r["selected_gib"], r["distribution"]["selected_each_gib"]), (201, 67))
         self.assertEqual(r["capacity_overview"]["focus_rate"], p[201]["external_rate"])
         self.assertGreater(p[201]["external_rate"], p[200]["external_rate"])
@@ -104,7 +113,7 @@ class MultiReplayTests(TestCase):
     def test_limits_on_host_and_per_process_are_not_interchangeable(self):
         item, cache = flash(), ReplayCache()
         plan(item, replay_cache=cache)
-        for goal, host, limit in ((88, 206, None), (81.82, None, 49)):
+        for goal, host, limit in ((88, 206, None), (81.82, None, 48)):
             item["replay"]["external_target_pct"] = goal
             item["capacity"].update(host_gib=host, limit_gib=limit)
             r = plan(item, replay_cache=cache, cache_only=True)["replay"]

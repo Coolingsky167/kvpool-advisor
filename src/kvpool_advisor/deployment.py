@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 # Include the aligned QSA geometries used in the Flash-Next source audit.
-BLOCK_SIZES = (16, 32, 64, 128, 256, 512, 1024, 1536, 1792, 2048, 4096, 8192)
+BLOCK_SIZES = (16, 32, 64, 128, 256, 512, 896, 1024, 1536, 1664, 1792, 2048, 4096, 8192)
+BLOCK_HINT = "支持的块长为 16 至 8192 的二次幂及 896、1536、1664、1792"
 
 _PARALLEL = ("tp", "pp", "pcp", "dcp", "dp")
 _DISABLED = ("replay_ssm", "decode_write", "ssd")
@@ -46,7 +47,10 @@ def parse_deployment(raw: dict) -> dict:
         mode = raw["local_service_mode"]
         if not isinstance(mode, str) or mode not in LOCAL_SERVICE_MODES:
             raise ValueError("外池部署模式应为 standalone 或 in_process")
-    for key in _PARALLEL:
+    for key in ("tp", "pp"):
+        if type(config[key]) is not int or config[key] < 1:
+            raise ValueError(f"{key.upper()} 必须为正整数")
+    for key in ("pcp", "dcp", "dp"):
         if type(config[key]) is not int or config[key] != 1:
             raise ValueError(f"当前布局只支持 {key}=1")
     for key in _DISABLED:

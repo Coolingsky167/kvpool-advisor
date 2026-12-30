@@ -56,6 +56,23 @@ class FullPolicy:
             end += 1
         return Match(end, Boundary(end))
 
+    def partial_gap(self, request, pool, match):
+        """Identify one incompletely resident group at the recovery boundary."""
+        if not hasattr(pool, "coverage"):
+            return None
+        limit = min(len(request.keys), (request.tokens - 1) // self.block_size)
+        if match.full < limit:
+            ready, total = pool.coverage(request.keys[match.full])
+            if 0 < ready < total:
+                return dict(block=match.full + 1, group=0, ready=ready, total=total)
+        if self.state_bytes:
+            for end in range(match.full, match.boundary.end, -1):
+                for group in range(len(self.state_bytes)):
+                    ready, total = pool.coverage((request.keys[end - 1], group))
+                    if 0 < ready < total:
+                        return dict(block=end, group=group + 1, ready=ready, total=total)
+        return None
+
     def steps(self, request: Request, start: int, raw_full: int):
         end = len(request.keys)
         while start < end:

@@ -10,6 +10,7 @@ from .catalog_view import catalog_evidence
 from . import __version__
 from .editor import editor, objectives, waiting
 from .planner import MODES
+from .parallel_view import group_name, parallel_panel
 from .replay_view import is_reference, replay_panels, uses_hbm
 
 _GIB = 1 << 30
@@ -99,6 +100,7 @@ def _card(i, report):
     <div class="row meta"><span>水线内{'余量' if h >= 0 else '缺口'} <strong>{abs(h):,.3f} GiB</strong></span>
         <span>水线 {number(c["waterline_pct"])}%</span></div>
     {stress}
+    {parallel_panel(report)}
     </article>"""
 
 
@@ -143,6 +145,9 @@ def _comparison(reports):
 def _state_explanation(report):
     w, d, layout = report["workload"], report["demand"], report["layout"]
     sizes = layout["state_group_bytes"]
+    if "parallel" in layout:
+        sizes = [piece["key_bytes"] for group in layout["parallel"]["groups"][1:]
+                 for piece in group["pieces"] for _ in range(piece["writers"])]
     dep = report["deployment"]
     state_name = "模型" if report["source"] == "catalog" else "线性注意力（GDN）"
     text = (f'{state_name}在特定前缀位置保存状态，以便后续请求从该位置继续计算。'
@@ -179,7 +184,7 @@ def _details(i, report, expanded):
         if trace_source(report) != "synthetic":
             lines.append(f"""<p>{_model_summary(report)} · {escape(trace_note(report))}</p>
               <p>按每块 {l["block_size"]:,} token、哈希前瞻 {l["hash_lookahead"]} token 统计。
-              全批共 {d["no_sharing_full_keys"]:,} 个完整块，去重后保留 {d["full_keys"]:,} 个前缀键。
+              全批共 {d["no_sharing_full_keys"]:,} 个完整块，去重后保留 {d["full_keys"]:,} 个前缀块。
               各请求未满一块的尾部不发布。</p>""")
         else:
             lines.append(f"""<p>{_model_summary(report)} ·
@@ -188,14 +193,15 @@ def _details(i, report, expanded):
         <p>块长 {l["block_size"]:,}，哈希前瞻 {l["hash_lookahead"]} token。
         每条 {d["full_blocks"]} 个完整块，尾部 {d["tail_tokens"]} token 不发布。
         同组共享 {w["shared_tokens"]:,} token，对应 {d["shared_blocks"]} 块。</p>
-        <p>{"前缀块" if report["source"] == "catalog" else "Full"} 唯一键 = {d["key_groups"]} × {d["shared_blocks"]} + {w["data_num"]} ×
+        <p>{"前缀块" if report["source"] == "catalog" else "Full"} {"去重块数" if "parallel" in l else "唯一键"} = {d["key_groups"]} × {d["shared_blocks"]} + {w["data_num"]} ×
         ({d["full_blocks"]} − {d["shared_blocks"]}) = {d["full_keys"]:,}。</p>""")
         if l["state_group_bytes"]:
             lines.append(_state_explanation(report))
     lines.append('<div class="scroll"><table><thead><tr><th>对象组</th><td>唯一键数</td><td>每键 MiB</td>'
                  '<td>有效 GiB</td><td>对齐后 GiB</td></tr></thead><tbody>')
     for o in a["objects"]:
-        lines.append(f"""<tr><th>{escape(o["kind"])}</th><td>{o["count"]:,}</td>
+        label = group_name(o["kind"]) if report.get("layout", {}).get("state_layer_ids") else o["kind"]
+        lines.append(f"""<tr><th>{escape(label)}</th><td>{o["count"]:,}</td>
         <td>{o["key_bytes"]/_MIB:,.5f}</td><td>{o["payload_bytes"]/_GIB:,.6f}</td>
         <td>{o["allocated_bytes"]/_GIB:,.6f}</td></tr>""")
     multiple = c["services"] > 1
@@ -356,6 +362,6 @@ def page(reports, fields=None, error=""):
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>KV Pool · DRAM 容量规划</title><style>{_STYLE}</style>{script}</head><body>
     <header><div class="wrap row"><div class="brand"><span class="logo">{icon('box')}</span>KV Pool
-      <span class="version">V{__version__.rsplit(".", 1)[0]}</span></div><span class="offline"><i></i>本地计算　·　纯 DRAM</span></div></header>
+      <span class="version">V{__version__}</span></div><span class="offline"><i></i>本地计算　·　纯 DRAM</span></div></header>
     <main class="wrap"><div class="row head"><div><div class="mode-title"><h1>DRAM 容量规划</h1>{title}</div>
     <p>{subtitle}</p></div>{tools}</div>{body}</main></body></html>"""

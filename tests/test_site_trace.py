@@ -18,15 +18,17 @@ from kvpool_advisor.workload import PC90_WORKLOAD
 class SiteTraceTests(TestCase):
     def test_only_prefix_cacheable_state_priced(self):
         item = get_profile("qwen3.8-flash-next").scenario()
-        for recurrent, size, minimum in (("fp32", 4, 1536), ("bf16_fp16", 2, 768)):
+        for recurrent, size, minimum in (("fp32", 4, 1664), ("bf16_fp16", 2, 896)):
             item["catalog"]["recurrent"] = recurrent
-            for block in (128, 1536, 1792):
+            for block in (128, 896, 1536, 1664, 1792):
                 item["deployment"]["block_alignment"] = block
                 result = plan(item)
                 layout = result["layout"]
                 gdn = 36 * (61440 + 48 * 128 * 128 * size)
                 self.assertEqual(layout["published_state"], {"gdn": gdn, "ple": 184320})
-                self.assertEqual(layout["state_group_bytes"], [gdn + 184320])
+                self.assertEqual(layout["state_group_bytes"], [gdn // 3] * 3 + [184320])
+                self.assertEqual(layout["unpublished_state_bytes"], 12400)
+                self.assertEqual(layout["state_labels"], ["gdn_1", "gdn_2", "gdn_3", "ple"])
                 self.assertEqual(result["model"]["decoder_bytes"]["state"], gdn + 184320 + 12400)
                 self.assertEqual(layout["qsa_alignment_ok"], block >= minimum)
                 self.assertEqual(layout["minimum_qsa_block"], minimum)

@@ -2,6 +2,8 @@
 
 from html import escape
 
+from .parallel_view import group_name
+
 _GIB = 1 << 30
 _MIB = 1 << 20
 
@@ -123,7 +125,9 @@ def _objects(report):
         groups, n = d["key_groups"], w["data_num"]
         formula = (f'{shared:,} 个共享块 × {groups:,} 组 + {private:,} 个独立块 × {n:,} 条请求'
                    if shared else f'{private:,} 个完整块 × {n:,} 条请求') + " ="
-    lines = [f'<p class="keycount">{formula} <b>{d["full_keys"]:,} 个{"前缀键" if catalog else " Full 键"}</b></p>']
+    parallel = report["layout"].get("parallel")
+    unit = "逻辑块" if parallel else "前缀键" if catalog else " Full 键"
+    lines = [f'<p class="keycount">{formula} <b>{d["full_keys"]:,} 个{unit}</b></p>']
 
     def component(title, amount, each, total, color):
         return (f'<div class="component {color}"><span>{title}</span>'
@@ -131,13 +135,23 @@ def _objects(report):
                 f'<b>{_gib(total/_GIB)}</b></div>')
 
     label = "前缀 KV + 索引" if catalog and report["layout"]["block_index_bytes"] else ("前缀 KV" if catalog else "Full Attention")
-    lines.append(component(label, f'{full["count"]:,} 键', full["aligned_key_bytes"],
-                           full["allocated_bytes"], "fullkv"))
-    if catalog:
+    if parallel:
+        for g, obj in zip(parallel["groups"], d["objects"], strict=True):
+            main = g["kind"] == "full"
+            name = label if main else group_name(g["kind"])
+            if g["kind"] == "ple" and parallel.get("pp_lookup"):
+                name = "PLE 状态及占位"
+            lines.append(component(f'{name} · {g["key_count"]} 片', f'{obj["count"]:,} {"块" if main else "份"}',
+                                   g["allocated_bytes"], obj["count"] * g["allocated_bytes"],
+                                   "fullkv" if main else "linear"))
+    else:
+        lines.append(component(label, f'{full["count"]:,} 键', full["aligned_key_bytes"],
+                               full["allocated_bytes"], "fullkv"))
+    if catalog and not parallel:
         for o in states:
             label = "滑窗快照" if o["kind"] == "window" else "延续状态"
             lines.append(component(label, f'{o["count"]:,} 键', o["aligned_key_bytes"], o["allocated_bytes"], "linear"))
-    elif states:
+    elif states and not parallel:
         lines.append(component("线性注意力状态", f'{d["checkpoints"]:,} 份',
                                sum(o["aligned_key_bytes"] for o in states),
                                sum(o["allocated_bytes"] for o in states), "linear"))
